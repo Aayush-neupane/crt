@@ -691,6 +691,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const offlineNow = current.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)
       const branchId = input.branchId ?? (current.currentBranchId === 'all' ? current.branches[0].id : current.currentBranchId)
       if (offlineNow) {
+        if (input.tenders && input.tenders.length > 1) {
+          toast('Split payments need a connection. Use a single method offline.', 'error')
+          return null
+        }
         if (!['cash', 'credit'].includes(input.paymentMethod)) {
           toast('Digital payments need a connection. Use cash or credit while offline.', 'error')
           return null
@@ -739,6 +743,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           discount: input.discount,
           discountType: input.discountType,
           paymentMethod: input.paymentMethod,
+          tenders: input.tenders,
           customerId: input.customerId,
           orderType: input.orderType,
           tableId: input.tableId,

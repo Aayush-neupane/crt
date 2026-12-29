@@ -89,14 +89,31 @@ export function ReceiptContent({ invoice, state }: { invoice: Invoice; state: Wo
           <span>Total</span>
           <span className="num">{npr(invoice.total, true)}</span>
         </div>
-        <div className="flex justify-between pt-0.5">
-          <span className="text-[#5d6b62]">Paid via</span>
-          <span className="font-medium">{PAYMENT_LABELS[invoice.paymentMethod]}</span>
-        </div>
+        {invoice.tenders && invoice.tenders.length > 1 ? (
+          <>
+            <div className="flex justify-between pt-0.5">
+              <span className="text-[#5d6b62]">Paid via</span>
+              <span className="font-medium">Split payment</span>
+            </div>
+            {invoice.tenders.map((t, i) => (
+              <div key={i} className="flex justify-between text-[10px] text-[#5d6b62]">
+                <span className="pl-2">{PAYMENT_LABELS[t.method]}</span>
+                <span className="num">{npr(t.amount, true)}</span>
+              </div>
+            ))}
+          </>
+        ) : (
+          <div className="flex justify-between pt-0.5">
+            <span className="text-[#5d6b62]">Paid via</span>
+            <span className="font-medium">{PAYMENT_LABELS[invoice.paymentMethod]}</span>
+          </div>
+        )}
         {invoice.status === 'credit' && (
           <div className="flex justify-between font-medium text-[#a85a08]">
             <span>Udhaaro (credit)</span>
-            <span className="num">{npr(invoice.total, true)}</span>
+            <span className="num">
+              {npr(invoice.tenders ? invoice.tenders.filter((t) => t.method === 'credit').reduce((a, t) => a + t.amount, 0) : invoice.total, true)}
+            </span>
           </div>
         )}
       </div>

@@ -67,12 +67,19 @@ export interface SaleLineInput {
   qty: number
 }
 
+export interface SaleTenderInput {
+  method: PaymentMethod
+  amount: number
+  ref?: string
+}
+
 export interface SaleInput {
   clientUuid?: string
   lines: SaleLineInput[]
   discount: number
   discountType: 'percent' | 'amount'
   paymentMethod: PaymentMethod
+  tenders?: SaleTenderInput[]
   customerId?: string
   orderType?: string
   tableId?: string
@@ -92,8 +99,6 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
     if (input.lines.length === 0) throw badRequest('Add at least one item to the bill.')
     const settings = getSettings(db, orgId)
     const methods = parseJson<Record<string, boolean>>(settings.payment_methods, {})
-    if (!methods[input.paymentMethod]) throw badRequest('That payment method is turned off in Settings.')
-
     const org = getOrg(db, orgId)
     const lines: CartLine[] = []
     for (const line of input.lines) {
@@ -111,26 +116,47 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
     }
 
     const totals = calcTotals(lines, Number(settings.vat_rate), input.discount, input.discountType)
+
+    // Tenders: a single method is just one tender; split payments arrive as an explicit list.
+    const tenders: { method: PaymentMethod; amount: number; ref?: string }[] = (
+      input.tenders && input.tenders.length > 0
+        ? input.tenders
+        : [{ method: input.paymentMethod, amount: totals.total, ref: input.paymentRef }]
+    ).map((t) => ({ method: t.method, amount: round2(t.amount), ref: optionalText(t.ref) ?? undefined }))
+    if (tenders.length === 0) throw badRequest('Add at least one payment method.')
+    for (const t of tenders) {
+      if (!methods[t.method]) throw badRequest('That payment method is turned off in Settings.')
+      if (!(t.amount > 0)) throw badRequest('Payment amounts must be greater than zero.')
+    }
+    const tenderTotal = round2(tenders.reduce((sum, t) => sum + t.amount, 0))
+    if (Math.abs(tenderTotal - totals.total) > 0.01) {
+      throw badRequest(`Payment amounts (NPR ${tenderTotal.toLocaleString('en-IN')}) must add up to the bill total (NPR ${totals.total.toLocaleString('en-IN')}).`, 'PAYMENT_MISMATCH')
+    }
+    const creditTotal = round2(tenders.filter((t) => t.method === 'credit').reduce((sum, t) => sum + t.amount, 0))
+    const primaryMethod: PaymentMethod = tenders.length === 1 ? tenders[0].method : (tenders.find((t) => t.method !== 'credit')?.method ?? 'credit')
+
     let customer: Row | undefined
     if (input.customerId) {
       customer = get<Row>(db, 'SELECT * FROM customers WHERE org_id = ? AND id = ?', orgId, input.customerId)
       if (!customer) throw badRequest('Customer not found.')
     }
-    if (input.paymentMethod === 'credit') {
+    if (creditTotal > 0) {
       if (!customer) throw badRequest('Choose a customer to record an udhaaro (credit) sale.')
-      if (Number(customer.credit_balance) + totals.total > Number(customer.credit_limit) + 0.001) {
+      if (Number(customer.credit_balance) + creditTotal > Number(customer.credit_limit) + 0.001) {
         const available = Math.max(0, Number(customer.credit_limit) - Number(customer.credit_balance))
         throw badRequest(`Credit limit exceeded for ${customer.name}. Available: NPR ${available.toLocaleString('en-IN')}`, 'CREDIT_LIMIT')
       }
     }
 
-    if (input.paymentMethod === 'fonepay') {
-      if (!input.paymentRef) throw badRequest('FonePay sales require a settled payment intent.', 'PAYMENT_REQUIRED')
-      const intent = get<Row>(db, 'SELECT * FROM payment_intents WHERE org_id = ? AND id = ?', orgId, input.paymentRef)
+    for (const t of tenders) {
+      if (t.method !== 'fonepay') continue
+      if (!t.ref) throw badRequest('FonePay payments require a settled payment intent.', 'PAYMENT_REQUIRED')
+      const intent = get<Row>(db, 'SELECT * FROM payment_intents WHERE org_id = ? AND id = ?', orgId, t.ref)
       if (!intent || intent.status !== 'paid' || intent.method !== 'fonepay') {
         throw badRequest('Payment intent has not been settled.', 'PAYMENT_NOT_SETTLED')
       }
-      if (Math.abs(Number(intent.amount) - totals.total) > 0.01) {
+      if (intent.invoice_id) throw badRequest('That payment intent has already been used on another bill.', 'PAYMENT_USED')
+      if (Math.abs(Number(intent.amount) - t.amount) > 0.01) {
         throw badRequest('Payment amount does not match the bill total.', 'PAYMENT_MISMATCH')
       }
     }
@@ -141,15 +167,16 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
     const seq = Number(settings.invoice_seq) + 1
     const number = `${settings.invoice_prefix}-${bsYear(now)}-${String(seq).padStart(4, '0')}`
     const invoiceId = newId('inv')
-    const status = input.paymentMethod === 'credit' ? 'credit' : 'paid'
+    const status = creditTotal > 0 ? 'credit' : 'paid'
     const kdsStatus = org.vertical_id === 'restaurant' ? 'new' : null
+    const fonepayRef = tenders.find((t) => t.method === 'fonepay')?.ref ?? null
 
     run(
       db,
       `INSERT INTO invoices (org_id, id, branch_id, number, client_uuid, date, customer_id, customer_name,
-         subtotal, discount, vat, total, payment_method, status, cbms_synced, pending_sync,
+         subtotal, discount, vat, total, payment_method, tenders, status, cbms_synced, pending_sync,
          order_type, table_id, kds_status, staff_name, note, payment_ref, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
       orgId,
       invoiceId,
       branchId,
@@ -162,14 +189,15 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
       totals.discount,
       totals.vat,
       totals.total,
-      input.paymentMethod,
+      primaryMethod,
+      JSON.stringify(tenders),
       status,
       input.orderType ?? null,
       input.tableId ?? null,
       kdsStatus,
       input.staffName ?? auth.name,
       input.note ?? null,
-      input.paymentRef ?? null,
+      fonepayRef ?? input.paymentRef ?? null,
       nowDateTime,
     )
     lines.forEach((line, index) => {
@@ -248,8 +276,8 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
 
     if (customer) {
       const points = Number(customer.points) + Math.floor(totals.total / 100)
-      const credit = input.paymentMethod === 'credit'
-        ? round2(Number(customer.credit_balance) + totals.total)
+      const credit = creditTotal > 0
+        ? round2(Number(customer.credit_balance) + creditTotal)
         : Number(customer.credit_balance)
       run(db, 'UPDATE customers SET points = ?, credit_balance = ? WHERE org_id = ? AND id = ?', points, credit, orgId, customer.id)
     }
@@ -258,8 +286,10 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
       run(db, 'UPDATE dining_tables SET status = ? WHERE org_id = ? AND id = ?', 'free', orgId, input.tableId)
     }
 
-    if (input.paymentRef && input.paymentMethod === 'fonepay') {
-      run(db, 'UPDATE payment_intents SET invoice_id = ? WHERE org_id = ? AND id = ?', invoiceId, orgId, input.paymentRef)
+    for (const t of tenders) {
+      if (t.method === 'fonepay' && t.ref) {
+        run(db, 'UPDATE payment_intents SET invoice_id = ? WHERE org_id = ? AND id = ?', invoiceId, orgId, t.ref)
+      }
     }
 
     audit(db, auth, `Created invoice ${number}`, 'Sale', { invoiceId, total: totals.total })

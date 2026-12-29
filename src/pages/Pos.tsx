@@ -61,6 +61,8 @@ export default function PosPage() {
   const [discount, setDiscount] = useState('')
   const [discountType, setDiscountType] = useState<'percent' | 'amount'>('percent')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(firstMethod)
+  const [splitMode, setSplitMode] = useState(false)
+  const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({})
   const [qrOpen, setQrOpen] = useState(false)
   const [intent, setIntent] = useState<PaymentIntent | null>(null)
   const [processing, setProcessing] = useState(false)
@@ -78,7 +80,12 @@ export default function PosPage() {
     return activeItems.filter((i) => {
       if (category !== 'All' && i.category !== category) return false
       if (!q) return true
-      return i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q) || (i.sku ?? '').toLowerCase().includes(q)
+      return (
+        i.name.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        (i.sku ?? '').toLowerCase().includes(q) ||
+        (i.barcode ?? '').toLowerCase().includes(q)
+      )
     })
   }, [activeItems, category, query])
 
@@ -99,6 +106,34 @@ export default function PosPage() {
   const discountValue = Math.max(0, Number(discount) || 0)
   const totals = calcTotals(lines, state.settings.vatRate, discountValue, discountType)
   const owner = state.staff[0]?.name
+  const splitTenders = enabledMethods
+    .map((m) => ({ method: m.id, amount: Math.round((Number(splitAmounts[m.id]) || 0) * 100) / 100 }))
+    .filter((t) => t.amount > 0)
+  const splitTotal = Math.round(splitTenders.reduce((sum, t) => sum + t.amount, 0) * 100) / 100
+  const splitMatch = Math.abs(splitTotal - totals.total) <= 0.01
+  const splitCredit = splitMode ? Math.max(0, Number(splitAmounts.credit) || 0) : 0
+  const splitFonepay = splitMode ? Math.max(0, Number(splitAmounts.fonepay) || 0) : 0
+  const qrAmount = splitMode ? splitFonepay : totals.total
+  const creditAmount = splitMode ? splitCredit : paymentMethod === 'credit' ? totals.total : 0
+
+  const toggleSplit = () => {
+    if (state.offline) return
+    setSplitMode((prev) => {
+      const next = !prev
+      if (next) {
+        setSplitAmounts({ [paymentMethod]: totals.total.toFixed(2) })
+      }
+      return next
+    })
+  }
+
+  const fillRemainingInCash = () => {
+    const others = enabledMethods
+      .filter((m) => m.id !== 'cash')
+      .reduce((sum, m) => sum + (Math.round((Number(splitAmounts[m.id]) || 0) * 100) / 100), 0)
+    const remaining = Math.max(0, Math.round((totals.total - others) * 100) / 100)
+    setSplitAmounts((prev) => ({ ...prev, cash: remaining.toFixed(2) }))
+  }
 
   const addItem = (itemId: string) => {
     const item = state.items.find((i) => i.id === itemId)
@@ -125,6 +160,8 @@ export default function PosPage() {
     setNote('')
     setCustomerId('')
     setPaymentMethod(firstMethod)
+    setSplitMode(false)
+    setSplitAmounts({})
     setTableId('')
     setOrderType(vertical.posOrderTypes[0])
   }
@@ -132,18 +169,22 @@ export default function PosPage() {
   const completeSale = async (paymentRef?: string) => {
     if (processing) return
     setProcessing(true)
+    const tenders = splitMode
+      ? splitTenders.map((t) => ({ ...t, ref: t.method === 'fonepay' ? paymentRef : undefined }))
+      : undefined
     const invoice = await sale({
       lines,
       discount: discountValue,
       discountType,
-      paymentMethod,
+      paymentMethod: splitMode && splitTenders.length > 0 ? splitTenders[0].method : paymentMethod,
+      tenders,
       customerId: customerId || undefined,
       orderType,
       tableId: vertical.modules.tables && orderType === 'Dine-in' && tableId ? tableId : undefined,
       note: note.trim() || undefined,
       staffName: owner,
       branchId,
-      paymentRef,
+      paymentRef: splitMode ? undefined : paymentRef,
     })
     setProcessing(false)
     if (!invoice) return
@@ -155,6 +196,32 @@ export default function PosPage() {
 
   const startCheckout = async () => {
     if (lines.length === 0 || processing) return
+    if (splitMode) {
+      if (state.offline) {
+        toast('Split payments need a connection. Use a single method offline.', 'error')
+        return
+      }
+      if (splitTenders.length === 0 || !splitMatch) {
+        toast(`Payment amounts must add up to ${npr(totals.total, true)}.`, 'error')
+        return
+      }
+      if (splitCredit > 0 && !customerId) {
+        toast('Choose a customer to put part of this bill on udhaaro.', 'error')
+        return
+      }
+      if (splitFonepay > 0) {
+        setProcessing(true)
+        const created = await createPaymentIntent(qrAmount, 'fonepay', branchId)
+        setProcessing(false)
+        if (created) {
+          setIntent(created)
+          setQrOpen(true)
+        }
+        return
+      }
+      await completeSale()
+      return
+    }
     if (paymentMethod === 'credit' && !customerId) {
       toast('Choose a customer to record an udhaaro sale.', 'error')
       return
@@ -285,7 +352,16 @@ export default function PosPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${vertical.catalogLabel.toLowerCase()}…`}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return
+                  const needle = query.trim().toLowerCase()
+                  const match = activeItems.find((i) => (i.barcode ?? '').toLowerCase() === needle || (i.sku ?? '').toLowerCase() === needle)
+                  if (match) {
+                    addItem(match.id)
+                    setQuery('')
+                  }
+                }}
+                placeholder={`Search ${vertical.catalogLabel.toLowerCase()}, SKU or scan barcode…`}
                 className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm text-ink outline-none transition placeholder:text-muted/65 focus:border-brand focus:ring-2 focus:ring-brand/15"
               />
             </div>
@@ -554,42 +630,104 @@ export default function PosPage() {
               </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-3 gap-1.5">
-              {enabledMethods.map((m) => {
-                const Icon = METHOD_ICONS[m.id]
-                const active = paymentMethod === m.id
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(m.id)}
-                    title={m.hint}
-                    className={cn(
-                      'focus-ring flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium transition',
-                      active
-                        ? 'border-brand bg-brand-soft text-brand ring-1 ring-brand/15'
-                        : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-surface-2',
-                    )}
-                  >
-                    <Icon className="size-3.5" />
-                    {PAYMENT_SHORT[m.id]}
-                  </button>
-                )
-              })}
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">{splitMode ? 'Split payment' : 'Payment method'}</span>
+              <button
+                type="button"
+                onClick={toggleSplit}
+                disabled={state.offline}
+                aria-pressed={splitMode}
+                title={state.offline ? 'Split payments need a connection' : 'Split this bill across two or more methods'}
+                className={cn(
+                  'focus-ring rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition disabled:opacity-40',
+                  splitMode ? 'bg-brand text-white dark:text-[#0a0c11]' : 'text-brand hover:bg-brand-soft',
+                )}
+              >
+                {splitMode ? 'Use single method' : 'Split payment'}
+              </button>
             </div>
-            {paymentMethod === 'credit' && (
+            {splitMode ? (
+              <div className="mt-2 space-y-1.5">
+                {enabledMethods.map((m) => {
+                  const Icon = METHOD_ICONS[m.id]
+                  const value = splitAmounts[m.id] ?? ''
+                  return (
+                    <div key={m.id} className="grid grid-cols-[1fr_104px] items-center gap-2">
+                      <label htmlFor={`split-${m.id}`} className="flex items-center gap-1.5 text-[11px] text-ink-soft">
+                        <Icon className="size-3.5 shrink-0 text-muted" /> {m.label}
+                      </label>
+                      <input
+                        id={`split-${m.id}`}
+                        type="number"
+                        min={0}
+                        step="any"
+                        inputMode="decimal"
+                        value={value}
+                        onChange={(e) => setSplitAmounts((prev) => ({ ...prev, [m.id]: e.target.value }))}
+                        placeholder="0"
+                        className="num h-8 w-full rounded-lg border border-line bg-surface px-2 text-right text-xs text-ink outline-none placeholder:text-muted/50 focus:border-brand"
+                      />
+                    </div>
+                  )
+                })}
+                <div className="flex items-center justify-between gap-2 pt-1 text-[10px]">
+                  {splitMatch ? (
+                    <span className="inline-flex items-center gap-1 font-medium text-ok">
+                      <Check className="size-3" /> Matched {npr(totals.total, true)}
+                    </span>
+                  ) : (
+                    <span className={cn('num font-medium', splitTotal > totals.total ? 'text-danger' : 'text-warn')}>
+                      {splitTotal > totals.total ? 'Over by' : 'Remaining'} {npr(Math.abs(totals.total - splitTotal), true)}
+                    </span>
+                  )}
+                  <button type="button" onClick={fillRemainingInCash} className="focus-ring rounded font-medium text-brand hover:underline">
+                    Fill remaining in cash
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                {enabledMethods.map((m) => {
+                  const Icon = METHOD_ICONS[m.id]
+                  const active = paymentMethod === m.id
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(m.id)}
+                      title={m.hint}
+                      className={cn(
+                        'focus-ring flex flex-col items-center gap-1 rounded-xl border px-1.5 py-2 text-[10px] font-medium transition',
+                        active
+                          ? 'border-brand bg-brand-soft text-brand ring-1 ring-brand/15'
+                          : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-surface-2',
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                      {PAYMENT_SHORT[m.id]}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {creditAmount > 0 && (
               <p className={cn('mt-2 text-[10px] leading-snug', customerId ? 'text-muted' : 'text-warn')}>
                 {customer
-                  ? `Adds ${npr(totals.total)} to ${customer.name}'s khata · ${npr(Math.max(0, customer.creditLimit - customer.creditBalance))} credit available.`
+                  ? `Adds ${npr(creditAmount)} to ${customer.name}'s khata · ${npr(Math.max(0, customer.creditLimit - customer.creditBalance))} credit available.`
                   : 'Choose a customer above to record this sale on udhaaro.'}
               </p>
             )}
-            {paymentMethod === 'fonepay' && (
-              <p className="mt-2 text-[10px] leading-snug text-muted">A dynamic QR for the exact bill amount opens at checkout — scannable by eSewa, Khalti or bank apps.</p>
+            {(splitMode ? splitFonepay > 0 : paymentMethod === 'fonepay') && (
+              <p className="mt-2 text-[10px] leading-snug text-muted">A dynamic QR for {npr(qrAmount)} opens at checkout, scannable by eSewa, Khalti or bank apps.</p>
             )}
-            {state.offline && DIGITAL_METHODS.includes(paymentMethod) && (
+            {!splitMode && state.offline && DIGITAL_METHODS.includes(paymentMethod) && (
               <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-2 text-[10px] leading-snug text-warn">
-                {PAYMENT_SHORT[paymentMethod]} needs a connection. Use cash or credit while offline — it will queue and sync automatically.
+                {PAYMENT_SHORT[paymentMethod]} needs a connection. Use cash or credit while offline: it will queue and sync automatically.
+              </p>
+            )}
+            {splitMode && splitTenders.length > 0 && (
+              <p className="mt-2 text-[10px] leading-snug text-muted">
+                {splitTenders.map((t) => `${PAYMENT_SHORT[t.method]} ${npr(t.amount)}`).join(' + ')}
               </p>
             )}
 
@@ -602,21 +740,22 @@ export default function PosPage() {
                 disabled={
                   lines.length === 0 ||
                   processing ||
-                  (paymentMethod === 'credit' && !customerId) ||
-                  (state.offline && DIGITAL_METHODS.includes(paymentMethod))
+                  (splitMode
+                    ? !splitMatch || (splitCredit > 0 && !customerId)
+                    : (paymentMethod === 'credit' && !customerId) || (state.offline && DIGITAL_METHODS.includes(paymentMethod)))
                 }
                 className="justify-between"
               >
                 <span className="flex items-center gap-1.5">
                   {processing ? <Loader2 className="size-4 animate-spin" /> : <ActiveMethodIcon className="size-4" />}
-                  {paymentMethod === 'fonepay' ? 'Show QR' : 'Charge'}
+                  {splitMode ? (splitFonepay > 0 ? 'Show QR' : 'Charge') : paymentMethod === 'fonepay' ? 'Show QR' : 'Charge'}
                 </span>
                 <span className="num font-semibold">{npr(totals.total, true)}</span>
               </Button>
             </div>
-            {state.offline && !DIGITAL_METHODS.includes(paymentMethod) && (
+            {state.offline && !splitMode && !DIGITAL_METHODS.includes(paymentMethod) && (
               <p className="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-warn">
-                <WifiOff className="size-3" /> Offline — this sale saves locally and syncs when you go online.
+                <WifiOff className="size-3" /> Offline: this sale saves locally and syncs when you go online.
               </p>
             )}
           </div>
@@ -663,12 +802,13 @@ export default function PosPage() {
         <div className="flex flex-col items-center text-center">
           <div className="rounded-[14px] border border-line bg-white p-3">
             <QrGraphic
-              value={intent?.qr ?? `KHATALAYA|FONEPAY|${state.org.name}|${totals.total.toFixed(2)}|${intent?.reference ?? ''}`}
+              value={intent?.qr ?? `KHATALAYA|FONEPAY|${state.org.name}|${qrAmount.toFixed(2)}|${intent?.reference ?? ''}`}
               size={196}
             />
           </div>
           <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Amount payable</div>
-          <div className="num mt-1 font-sans text-2xl font-semibold tracking-tight text-ink">{npr(totals.total, true)}</div>
+          <div className="num mt-1 font-sans text-2xl font-semibold tracking-tight text-ink">{npr(qrAmount, true)}</div>
+          {splitMode && <div className="mt-0.5 text-[10px] text-muted">Part of a {npr(totals.total, true)} split bill</div>}
           <div className="mt-1 text-[11px] text-muted">
             {state.org.name} · {billingBranch?.name}
             {customer ? ` · ${customer.name}` : ''}

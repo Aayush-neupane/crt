@@ -774,3 +774,97 @@ describe('API: HR leave and statutory payroll', () => {
     expect(badMonth.status).toBe(400)
   })
 })
+
+
+describe('API: split payments', () => {
+  it('settles a bill across cash, udhaaro and a FonePay intent, and rejects mismatches', async () => {
+    const ctx = setup()
+    const client = ctx.client
+    const { snapshot } = await signupWithWorkspace(client, 'retail')
+    const item = snapshot.items.find((i) => i.price > 0 && !i.trackStock) ?? snapshot.items[0]
+    const customer = snapshot.customers[0]
+    const total = Math.round(item.price * 1.13 * 100) / 100
+
+    const mismatch = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 1 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'cash',
+      tenders: [
+        { method: 'cash', amount: 10 },
+        { method: 'esewa', amount: 10 },
+      ],
+    })
+    expect(mismatch.status).toBe(400)
+    expect(mismatch.body.error.code).toBe('PAYMENT_MISMATCH')
+
+    const creditPart = Math.round((total - 100) * 100) / 100
+    const before = Number(customer.creditBalance)
+    const split = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 1 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'cash',
+      customerId: customer.id,
+      tenders: [
+        { method: 'cash', amount: 100 },
+        { method: 'credit', amount: creditPart },
+      ],
+    })
+    expect(split.status).toBe(201)
+    const inv = split.body.data.invoice
+    expect(inv.status).toBe('credit')
+    expect(inv.tenders).toHaveLength(2)
+    expect(inv.tenders.find((t: Json) => t.method === 'credit').amount).toBeCloseTo(creditPart, 2)
+    const afterCustomer = (split.body.data.snapshot as WorkspaceState).customers.find((c) => c.id === customer.id)!
+    expect(afterCustomer.creditBalance).toBeCloseTo(before + creditPart, 2)
+    expect(afterCustomer.points).toBe(customer.points + Math.floor(total / 100))
+
+    // FonePay leg through a settled payment intent
+    const intentRes = await client.call('POST', '/payment-intents', { amount: 50, method: 'fonepay' })
+    expect(intentRes.status).toBe(201)
+    const intentId = intentRes.body.data.intent.id as string
+    const settled = await client.call('POST', `/payment-intents/${intentId}/simulate`)
+    expect(settled.status).toBe(200)
+
+    const withQr = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 1 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'fonepay',
+      tenders: [
+        { method: 'fonepay', amount: 50, ref: intentId },
+        { method: 'cash', amount: Math.round((total - 50) * 100) / 100 },
+      ],
+    })
+    expect(withQr.status).toBe(201)
+    expect(withQr.body.data.invoice.tenders.find((t: Json) => t.method === 'fonepay').ref).toBe(intentId)
+
+    const reuse = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 1 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'cash',
+      tenders: [
+        { method: 'fonepay', amount: 50, ref: intentId },
+        { method: 'cash', amount: Math.round((total - 50) * 100) / 100 },
+      ],
+    })
+    expect(reuse.status).toBe(400)
+    expect(reuse.body.error.code).toBe('PAYMENT_USED')
+
+    const overLimit = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 1000 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'cash',
+      customerId: customer.id,
+      tenders: [
+        { method: 'cash', amount: 10 },
+        { method: 'credit', amount: Math.round((Math.round(item.price * 1000 * 1.13 * 100) / 100 - 10) * 100) / 100 },
+      ],
+    })
+    expect(overLimit.status).toBe(400)
+    expect(overLimit.body.error.code).toBe('CREDIT_LIMIT')
+  })
+})

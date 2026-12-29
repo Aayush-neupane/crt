@@ -171,6 +171,12 @@ export interface InvoiceLine {
   station?: string
 }
 
+export interface Tender {
+  method: PaymentMethod
+  amount: number
+  ref?: string
+}
+
 export interface Invoice {
   id: string
   number: string
@@ -184,6 +190,7 @@ export interface Invoice {
   vat: number
   total: number
   paymentMethod: PaymentMethod
+  tenders?: Tender[]
   status: 'paid' | 'credit'
   cbmsSynced: boolean
   pendingSync?: boolean

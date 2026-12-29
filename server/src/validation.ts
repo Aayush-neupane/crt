@@ -86,12 +86,19 @@ export const saleLineSchema = z.object({
   qty: z.number().positive().max(100000),
 })
 
+export const tenderSchema = z.object({
+  method: z.enum(['cash', 'fonepay', 'esewa', 'khalti', 'card', 'credit']),
+  amount: z.number().positive().max(100000000),
+  ref: z.string().max(80).optional(),
+})
+
 export const saleSchema = z.object({
   clientUuid: z.string().max(80).optional(),
   lines: z.array(saleLineSchema).min(1, 'Add at least one item.').max(200),
   discount: z.number().min(0).max(10000000).default(0),
   discountType: z.enum(['percent', 'amount']).default('percent'),
   paymentMethod: z.enum(['cash', 'fonepay', 'esewa', 'khalti', 'card', 'credit']),
+  tenders: z.array(tenderSchema).min(1).max(6).optional(),
   customerId: z.string().optional(),
   orderType: z.string().max(40).optional(),
   tableId: z.string().max(60).optional(),

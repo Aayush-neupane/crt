@@ -209,6 +209,7 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     vat: Number(r.vat),
     total: Number(r.total),
     paymentMethod: r.payment_method,
+    tenders: r.tenders ? parseJson(r.tenders, undefined) : undefined,
     status: r.status,
     cbmsSynced: Boolean(r.cbms_synced),
     pendingSync: r.pending_sync ? true : undefined,

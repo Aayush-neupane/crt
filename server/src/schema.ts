@@ -444,4 +444,11 @@ CREATE TABLE payslips (
 );
 `,
   },
+  {
+    version: 5,
+    name: 'split_tenders',
+    sql: `
+ALTER TABLE invoices ADD COLUMN tenders TEXT;
+`,
+  },
 ]

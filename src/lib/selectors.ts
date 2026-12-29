@@ -147,7 +147,10 @@ export function summarizeInvoices(invoices: Invoice[]) {
   const vat = invoices.reduce((s, i) => s + i.vat, 0)
   const netSales = invoices.reduce((s, i) => s + (i.subtotal - i.discount), 0)
   const cogs = invoices.reduce((s, i) => s + i.lines.reduce((x, l) => x + l.qty * l.cost, 0), 0)
-  const credit = invoices.filter((i) => i.status === 'credit').reduce((s, i) => s + i.total, 0)
+  const credit = invoices.reduce((sum, i) => {
+    if (i.tenders) return sum + i.tenders.filter((t) => t.method === 'credit').reduce((a, t) => a + t.amount, 0)
+    return sum + (i.status === 'credit' ? i.total : 0)
+  }, 0)
   return {
     gross,
     netSales,
@@ -218,10 +221,17 @@ export function topCustomers(invoices: Invoice[], limit = 5) {
 export function paymentMix(invoices: Invoice[]) {
   const map = new Map<PaymentMethod, { amount: number; count: number }>()
   for (const inv of invoices) {
-    const cur = map.get(inv.paymentMethod) ?? { amount: 0, count: 0 }
-    cur.amount += inv.total
-    cur.count += 1
-    map.set(inv.paymentMethod, cur)
+    const parts = inv.tenders && inv.tenders.length > 0 ? inv.tenders : [{ method: inv.paymentMethod, amount: inv.total }]
+    const seen = new Set<PaymentMethod>()
+    for (const part of parts) {
+      const cur = map.get(part.method) ?? { amount: 0, count: 0 }
+      cur.amount += part.amount
+      if (!seen.has(part.method)) {
+        cur.count += 1
+        seen.add(part.method)
+      }
+      map.set(part.method, cur)
+    }
   }
   const total = invoices.reduce((s, i) => s + i.total, 0)
   return [...map.entries()]
@@ -314,8 +324,13 @@ export interface LedgerEntry {
 export function creditLedger(state: WorkspaceState, customerId: string): LedgerEntry[] {
   const entries: LedgerEntry[] = []
   for (const inv of state.invoices) {
-    if (inv.customerId === customerId && inv.paymentMethod === 'credit') {
-      entries.push({ id: inv.id, date: inv.date, type: 'invoice', description: `Invoice ${inv.number}`, debit: inv.total, credit: 0 })
+    const creditPortion = inv.tenders
+      ? inv.tenders.filter((t) => t.method === 'credit').reduce((sum, t) => sum + t.amount, 0)
+      : inv.paymentMethod === 'credit'
+        ? inv.total
+        : 0
+    if (inv.customerId === customerId && creditPortion > 0) {
+      entries.push({ id: inv.id, date: inv.date, type: 'invoice', description: `Invoice ${inv.number}`, debit: creditPortion, credit: 0 })
     }
   }
   for (const p of state.payments) {

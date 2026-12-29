@@ -31,6 +31,7 @@ export interface SaleInput {
   discount: number
   discountType: 'percent' | 'amount'
   paymentMethod: PaymentMethod
+  tenders?: { method: PaymentMethod; amount: number; ref?: string }[]
   customerId?: string
   orderType?: string
   tableId?: string
