@@ -1,7 +1,10 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from './components/AppLayout'
 import { ToastViewport } from './components/ui'
 import { WorkspaceProvider } from './lib/store'
+import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
+import Onboarding from './pages/Onboarding'
 
 export default function App() {
   return (
@@ -9,7 +12,13 @@ export default function App() {
       <WorkspaceProvider>
         <Routes>
           <Route path="/" element={<Landing />} />
-          <Route path="*" element={<Landing />} />
+          <Route path="/start" element={<Onboarding />} />
+          <Route path="/app" element={<AppLayout />}>
+            <Route index element={<Navigate to="/app/dashboard" replace />} />
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <ToastViewport />
       </WorkspaceProvider>
