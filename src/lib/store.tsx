@@ -311,6 +311,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setState(next)
   }, [])
 
+  // Apply the workspace theme to the document root so every page and portal inherits dark tokens.
+  useEffect(() => {
+    const root = document.documentElement
+    if (state?.settings.theme === 'dark') root.classList.add('dark')
+    else root.classList.remove('dark')
+  }, [state?.settings.theme])
+
   // Persist a local cache for offline boot and fast resume.
   useEffect(() => {
     if (!user || !state) return

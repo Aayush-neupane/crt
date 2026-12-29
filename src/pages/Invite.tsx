@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, Loader2 } from 'lucide-react'
 import { AuthShell } from '../components/AuthShell'
 import { Button, Field } from '../components/ui'
-import { errorMessage } from '../lib/api'
+import { apiPost, errorMessage } from '../lib/api'
 import { useWorkspace } from '../lib/store'
 import { PasswordInput } from './Login'
 
@@ -26,20 +26,18 @@ export default function Invite() {
       setChecking(false)
       return
     }
-    import('../lib/api').then(({ apiPost }) =>
-      apiPost<{ valid: boolean; email: string | null }>('/auth/verify-reset', { token, purpose: 'invite' })
-        .then((res) => {
-          if (!alive) return
-          setValid(res.valid)
-          setEmail(res.email ?? '')
-        })
-        .catch(() => {
-          if (alive) setValid(false)
-        })
-        .finally(() => {
-          if (alive) setChecking(false)
-        }),
-    )
+    apiPost<{ valid: boolean; email: string | null }>('/auth/verify-reset', { token, purpose: 'invite' })
+      .then((res) => {
+        if (!alive) return
+        setValid(res.valid)
+        setEmail(res.email ?? '')
+      })
+      .catch(() => {
+        if (alive) setValid(false)
+      })
+      .finally(() => {
+        if (alive) setChecking(false)
+      })
     return () => {
       alive = false
     }
