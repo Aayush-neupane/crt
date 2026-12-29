@@ -337,7 +337,7 @@ export function customerStats(state: WorkspaceState): Map<string, CustomerStat> 
 export interface LedgerEntry {
   id: string
   date: string
-  type: 'invoice' | 'payment'
+  type: 'invoice' | 'payment' | 'return'
   description: string
   debit: number
   credit: number
@@ -353,6 +353,27 @@ export function creditLedger(state: WorkspaceState, customerId: string): LedgerE
         : 0
     if (inv.customerId === customerId && creditPortion > 0) {
       entries.push({ id: inv.id, date: inv.date, type: 'invoice', description: `Invoice ${inv.number}`, debit: creditPortion, credit: 0 })
+    }
+  }
+  for (const cn of state.creditNotes ?? []) {
+    if (cn.customerId !== customerId) continue
+    const original = state.invoices.find((i) => i.id === cn.invoiceId)
+    const creditPortion = original
+      ? original.tenders
+        ? (original.tenders.filter((t) => t.method === 'credit').reduce((sum, t) => sum + t.amount, 0) / Math.max(1, original.total)) * cn.total
+        : original.paymentMethod === 'credit'
+          ? cn.total
+          : 0
+      : 0
+    if (creditPortion > 0.005) {
+      entries.push({
+        id: cn.id,
+        date: cn.date,
+        type: 'return',
+        description: `Credit note ${cn.number} · ${cn.invoiceNumber}`,
+        debit: 0,
+        credit: round2(creditPortion),
+      })
     }
   }
   for (const p of state.payments) {
