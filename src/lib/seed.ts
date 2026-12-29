@@ -22,7 +22,7 @@ import type {
   VerticalId,
   WorkspaceState,
 } from './types'
-import { VERTICALS } from './verticals'
+import { VERTICAL_META as VERTICALS } from './verticalMeta'
 
 function mulberry32(seed: number) {
   let a = seed

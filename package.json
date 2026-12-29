@@ -27,14 +27,23 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
+    "@fontsource-variable/noto-serif-devanagari": "^6.0.0",
     "@fontsource-variable/sora": "^6.0.1",
+    "@fontsource/instrument-serif": "^6.0.0",
+    "@hono/node-server": "^2.2.0",
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "hono": "^5.0.6",
     "lucide-react": "^1.96.0",
     "nepali-date-converter": "^3.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.8"
+    "react-router-dom": "^7.18.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -42,6 +51,8 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.2",
     "vite": "^8.4.6",
