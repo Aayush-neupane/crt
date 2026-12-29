@@ -5,6 +5,7 @@ import { WorkspaceProvider } from './lib/store'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
 import Onboarding from './pages/Onboarding'
+import PosPage from './pages/Pos'
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
+            <Route path="pos" element={<PosPage />} />
             <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
