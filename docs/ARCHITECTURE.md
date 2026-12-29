@@ -1,158 +1,127 @@
 # NepalBiz OS — Architecture (as built)
 
-This document describes what is implemented in this repository and how the demo maps to the production system described in [`prompt.md`](../prompt.md).
+This document describes the production-shaped full-stack system implemented in this repository.
 
 ---
 
-## 1. System shape
+## 1. Topology
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│  Browser (React 19 + Vite + Tailwind v4)                     │
-│                                                              │
-│  /                Landing (marketing, industry explorer)     │
-│  /start           Onboarding (pick vertical, seed workspace) │
-│  /app/*           Workspace shell (sidebar, topbar, ⌘K)      │
-│    dashboard      KPIs, charts, vertical widget, recent bills│
-│    pos            catalogue, cart, VAT, payments, receipt    │
-│    operations     KDS/tables · appointments · rooms/stays ·  │
-│                   memberships/classes · expiry · reorders    │
-│    inventory      stock, adjustments, GRN/purchases, moves   │
-│    accounting     P&L, invoices, VAT/CBMS, expenses, journal │
-│    customers      CRM, loyalty, udhaaro khata, payments      │
-│    staff          attendance, roster, payroll preview        │
-│    reports        trends, mixes, top lists, CSV export       │
-│    settings       org, tax, payments, preferences, audit     │
-└──────────────────────────────┬───────────────────────────────┘
-                               │ pure transitions
-                    ┌──────────▼───────────┐
-                    │  WorkspaceState      │
-                    │  lib/types.ts        │
-                    └──────────┬───────────┘
-                               │ persist
-                    ┌──────────▼───────────┐
-                    │ localStorage (demo)  │  → production: REST API + Postgres/SQLite
-                    └──────────────────────┘
+┌────────────────────────────────────────────────────────────────────────┐
+│  React 19 SPA (Vite + Tailwind v4 + React Router)                      │
+│                                                                        │
+│  /                 Landing (editorial marketing + live demo entry)     │
+│  /login /signup    Auth pages (cookie session)                         │
+│  /start            Onboarding: pick trade, create/reset workspace      │
+│  /app/*            Workspace shell (sidebar, branch filter, ⌘K, theme) │
+│    dashboard, pos, operations, catalogue, inventory, accounting,       │
+│    customers, staff, reports, settings                                 │
+│                                                                        │
+│  src/lib/api.ts        typed fetch client → /api/v1                    │
+│  src/lib/store.tsx     auth/session, snapshot state, offline queue     │
+│  src/lib/permissions   UI visibility mirror of server RBAC            │
+└───────────────────────────────┬────────────────────────────────────────┘
+                                │ same origin (Vite proxy in dev)
+┌───────────────────────────────▼────────────────────────────────────────┐
+│  Hono 5 API on Node 22+ (@hono/node-server)                            │
+│   middleware: request-id, secure headers/CSP (static), origin/CSRF,    │
+│               body limit 1 MB, rate limits, structured logger          │
+│   routes: auth · workspace · team · sales/payments · operations ·      │
+│           webhooks · health                                            │
+│   domain: recordSale, receivePurchase, adjustStock, bookings, CBMS …   │
+│   persistence: node:sqlite DatabaseSync, WAL, FK, composite tenant PKs │
+│   snapshot builder: SQL rows → WorkspaceState aggregate                │
+│   static serving: dist/ SPA fallback with HTML5 history fallback       │
+└───────────────────────────────┬────────────────────────────────────────┘
+                                │
+                     data/nepalbiz.db (WAL)
 ```
 
-**Layers**
-- `lib/types.ts` — single source of truth for entities and `WorkspaceState`.
-- `lib/seed.ts` — deterministic seed builder per vertical (30 days of history + domain fixtures).
-- `lib/calc.ts` + `lib/operations.ts` — pure business rules; every mutation returns a new state or throws a domain error.
-- `lib/selectors.ts` — derived analytics and filters (no duplicated state).
-- `lib/store.tsx` — React context: commit state, persist localStorage, toasts, offline queue simulation, theme/lang, workspace lifecycle.
-- `components/` — reusable UI primitives, SVG charts, receipt, QR graphic, app shell, operations boards.
-- `pages/` — one file per route; pages compose selectors + pure operations via the store.
+In dev, `scripts/dev.mjs` runs `tsx watch server/src/index.ts` (port 8787) and Vite (default 5173, or passed `--port`), with Vite proxying `/api` to 8787. In production, `npm run build` emits `dist/` and `server/dist/index.js`; `npm start` serves both API and SPA from one process.
 
 ---
 
-## 2. Data model
+## 2. Authentication, sessions & security
 
-| Entity | Key fields | Notes |
-|---|---|---|
-| `WorkspaceState` | verticalId, offline, org, branches, items, inventory, customers, suppliers, staff, attendance, invoices, purchases, expenses, payments, movements, heldOrders, tables, bookings, rooms, settings, audit, seq counters | Persisted under `nepalbiz-os-workspace-v1` |
-| `Organization` | name, panVat, address, phone, email, fiscalYear, currency | Fiscal year derived from BS year |
-| `Branch` | id, name, address, phone, isMain | Top-bar filter = `all` or branch id |
-| `Item` | name, category, kind (`product/dish/service/medicine/membership`), price, cost, sku/barcode, trackStock/stock/reorderLevel, batch/expiryDate, prescriptionRequired, durationMin, station, recipe[] | Restaurant dishes use `recipe` → `inventory` ingredients; other verticals use direct tracked stock |
-| `InventoryItem` | name, sku, category, unit, stock, reorderLevel, cost, batch/expiry, supplierId | Raw ingredients / backbar / housekeeping supplies |
-| `Customer` | name, phone, points, creditBalance, creditLimit, tags, membership | Udhaaro + loyalty + membership in one entity |
-| `Supplier` | name, phone, category, balance | Balance increases on credit GRNs |
-| `Staff` / `Attendance` | role, salary, shift, branchId / date, clockIn, clockOut | Attendance keyed by staff + ISO date |
-| `Invoice` | number, branchId, date, customer, lines[], subtotal/discount/vat/total, paymentMethod, status (`paid/credit`), cbmsSynced, pendingSync, orderType, tableId, kdsStatus | Immutable number `PREFIX-<BS year>-0001` |
-| `Purchase` | number, supplier, lines[], subtotal, vat, total, paymentStatus | GRN increments stock and optionally supplier payable |
-| `Expense` | category, description, amount, paymentMethod, branchId | Feeds P&L, ledger and cash/bank |
-| `StockMovement` | refId, kind (`item/inventory`), type (`sale/purchase/adjustment/waste`), qty, note | Append-only stock audit |
-| `HeldOrder` | lines, discount, orderType, tableId, customer, note | Parked POS carts |
-| `TableDef` / `Room` | seats/zone/status · number/type/rate/floor/status | Restaurant floor and hotel room board |
-| `Booking` | kind (`appointment/stay/class`), customer, service/class/room, staff, date/time, status, amount | Salon, hotel and gym schedules share one entity |
-| `CreditPayment` | customerId, amount, method, date | Khata repayments |
-| `Settings` | vatRate, invoicePrefix, theme, lang, lowStockAlerts, receiptFooter, paymentMethods | Per workspace |
-
-All money transitions round to 2 decimals (`lib/calc.ts`); stock quantities round to 3 decimals for recipe deductions (kg/litre).
+- **Passwords:** bcryptjs, configurable rounds (12 default, 4 in tests). Signup enforces min 8 chars with letter + number.
+- **Sessions:** opaque 32-byte random token; SHA-256 hash stored in `sessions`; browser receives only an `httpOnly`, `SameSite=Lax` cookie (`Secure` controlled by `COOKIE_SECURE` / HTTPS `APP_ORIGIN`), 30-day expiry. Logout deletes the session; password change revokes all other sessions.
+- **CSRF/origin guard:** state-changing requests with an `Origin` header must match the request host or `ALLOWED_ORIGINS`; webhooks are excluded and authenticated by HMAC instead.
+- **Webhook authentication:** `POST /api/v1/webhooks/payments/:provider` verifies `x-nb-signature` = hex HMAC-SHA256(raw body, `PAYMENT_WEBHOOK_SECRET`) with constant-time compare; returns 503 when no secret is configured.
+- **Validation:** every body/query is parsed with Zod; failures return `{ error: { code, message, fields } }`.
+- **Rate limiting:** in-process sliding windows — global 600 req/min/IP, auth 40 per 15 min, demo creation 12/hour (10k in tests). Move to Redis for multi-instance.
+- **Headers & limits:** Hono `secureHeaders` (CSP for served SPA, frame denial, etc.), 1 MB JSON body limit, request-id header, generic 500 error handler that logs stack server-side without leaking internals.
+- **Multi-tenancy:** every domain row carries `org_id`; composite primary keys `(org_id, id)` allow seed IDs to repeat safely across tenants; all queries filter by the session's active org. Foreign keys cascade from `organizations`. Demo workspaces are isolated per demo user and purged after `DEMO_RETENTION_HOURS` (24h default).
+- **RBAC:** roles `owner, admin, manager, cashier, accountant, hr, warehouse, auditor`. Matrix in `server/src/auth.ts` (`PERMISSIONS`) gates routes: sales, operations, inventory, purchases, customers, accounting, hr, catalogue, settings, team, reports, export. Team management protects the last owner and self-removal. Frontend mirrors the matrix for navigation and page access.
 
 ---
 
-## 3. Core business rules
+## 3. Data model (SQLite)
 
-- **VAT:** exclusive 13% by default; `calcTotals` applies discount first, then VAT, with clamping so discount cannot exceed subtotal. VAT rate is editable in Settings and stored as a decimal fraction.
-- **Invoice numbering:** `INV-<BS fiscal year>-<zero-padded seq>`; sequence increments only after successful validation.
-- **Stock:** every sale deducts recipe ingredients (restaurant) or direct stock (tracked items), writes `StockMovement` rows, and allows overselling to go negative only through sales — wastage is rejected if it exceeds available stock.
-- **Recipes:** quantity × ingredient qty deducted per sale; low-stock is `stock <= reorderLevel`; expiry urgency is `days <= 60` (with `expired` before 0 days).
-- **Udhaaro (credit):** requires a customer; rejected when `creditBalance + total > creditLimit`; adds loyalty points (`floor(total / 100)`) to the customer; payments reduce balance and record a ledger entry.
-- **Offline:** the offline toggle makes new invoices `pendingSync: true`; going online clears the flag for all queued invoices and reports the count. The flag and pending queue persist across reloads.
-- **CBMS:** invoices start `cbmsSynced: false`; the Accounting action marks all pending invoices synced (demo replacement for the IRD API).
-- **Bikram Sambat:** `nepali-date-converter` provides AD↔BS conversion; every receipt shows BS + AD; Nepali digits/months used when language is `ne`.
-- **Bookings:** check-in marks the linked room `occupied`; check-out marks it `cleaning`; cancellation releases it; appointment/class statuses flow `upcoming → in-progress/completed` or `cancelled`; gym renewal extends expiry by 30 days from max(today, current expiry).
-- **Branch filter:** dashboard, operations, inventory, accounting, customers, staff and reports respect `currentBranchId` (`all` or branch id); POS posts to the chosen billing branch.
+Migrations run automatically at boot (`server/src/schema.ts`, tracked in `schema_migrations`). Main tables:
 
----
+- `users`, `sessions`
+- `organizations`, `org_members` (role), `settings` (VAT, prefix, theme/lang, payment methods, invoice/purchase sequences)
+- `branches`
+- `items` (catalogue: kind, price, cost, sku/barcode, track_stock/stock/reorder, expiry/batch, Rx, duration, station, recipe JSON, active)
+- `inventory_items` (ingredients/supplies)
+- `customers` (points, credit_balance/limit, tags, membership, last_reminder_at), `suppliers`
+- `staff`, `attendance` (unique staff/date)
+- `invoices` + `invoice_lines` (immutable numbers, unique `(org_id, client_uuid)` idempotency, totals, payment method/ref, CBMS flag, KDS status, order/table)
+- `purchases` + `purchase_lines`
+- `expenses`, `payments` (khata), `stock_movements`, `held_orders`
+- `dining_tables`, `rooms`, `bookings` (appointment/stay/class)
+- `audit_logs`, `payment_intents` (reference, provider payload, status, invoice link)
+- `schema_migrations`
 
-## 4. APIs for a production backend
-
-The pure transitions in `lib/operations.ts` map 1:1 to service methods. A REST/Next API would expose:
-
-```
-POST   /api/v1/auth/signup | login | refresh | otp/verify
-GET    /api/v1/me | organizations | branches
-CRUD   /api/v1/branches
-GET    /api/v1/items?branch=&q=          POST/PATCH /api/v1/items
-GET    /api/v1/inventory?branch=         POST /api/v1/inventory/adjust
-POST   /api/v1/purchases                  (GRN: lines in, stock/payable updated)
-GET    /api/v1/customers                 POST /api/v1/customers
-POST   /api/v1/customers/:id/payments    POST /api/v1/customers/:id/reminders
-POST   /api/v1/sales/invoices             (with Idempotency-Key for offline replay)
-GET    /api/v1/invoices?from=&to=&branch=&cbms=
-POST   /api/v1/invoices/sync-cbms
-POST   /api/v1/expenses
-GET    /api/v1/bookings?date=&kind=       POST/PATCH /api/v1/bookings
-GET    /api/v1/rooms | PATCH /api/v1/rooms/:id/status
-GET    /api/v1/staff | POST /api/v1/staff | POST /api/v1/attendance/toggle
-GET    /api/v1/reports/sales | vat | pnl | stock
-GET    /api/v1/audit-logs
-```
-
-Webhooks: payment gateway callbacks (FonePay/eSewa/Khalti/ConnectIPS signature verification), SMS/WhatsApp delivery receipts. All endpoints validate with Zod and enforce organization/branch scoping + role permissions server-side.
+All money is rounded to 2 decimals; stock/recipe quantities to 3.
 
 ---
 
-## 5. Offline & sync (demo → production)
+## 4. Request & state flow
 
-**Demo:** offline is simulated in memory/localStorage; queued invoice count and banner make the flow visible.
-
-**Production path:**
-1. POS writes sale + stock deduction to SQLite (mobile) / IndexedDB (web) with an idempotency key and local monotonic sequence.
-2. Background sync posts queued invoices when connectivity returns; server deduplicates by idempotency key and returns canonical invoice number.
-3. Conflicts: server is source of truth for stock and invoice numbering; client merges price/catalogue updates; held orders stay local.
-4. Sync status per invoice (`pendingSync` here) becomes a sync state machine with retry/backoff and conflict log.
+1. **Boot:** store calls `GET /auth/me`; if signed in and an org exists, `GET /workspace` returns `{ snapshot, organization, role, isDemo }` built by `buildSnapshot()` from normalized tables. If the network is unavailable and a local cache exists, the app boots into offline cached mode.
+2. **Mutations:** pages call named store methods (e.g., `sale`, `adjustStock`, `addBooking`) → typed API request → server domain transaction → refreshed snapshot returned → `applySnapshot()` preserves local-only UI prefs (`currentBranchId`, simulated offline flag) and caches it.
+3. **Server domain rules:**
+   - `recordSale`: loads item prices/costs from DB (never trusts client prices), validates enabled payment method, computes discount/VAT/total, credit limit, FonePay settled intent/amount match, invoice sequence in a transaction, inserts lines, deducts recipe ingredients or direct stock, writes movements, updates customer points/credit, frees table, marks KDS ticket for restaurants, audits.
+   - `receivePurchase`: validates supplier/items, computes totals, increments stock & updates costs, writes purchase/lines/movements, supplier balance on credit.
+   - `adjustStock`: ingredient or tracked item, blocks wastage beyond stock.
+   - Bookings: adding a stay reserves an available room; check-in → occupied; checkout → cleaning; cancellation → available. Tables and rooms status endpoints.
+   - Customers: khata payments cannot exceed balance; membership renewal extends from max(today, expiry).
+   - Staff: attendance computed in Asia/Kathmandu date/time; clock-in → clock-out cycle.
+   - CBMS: `demo` marks unsynced invoices, `http` POSTs a batch to `CBMS_URL` with bearer key (8s timeout, 502 on failure), `disabled` returns 503.
+   - Payments: intent creation returns reference + QR payload; `simulate` only when `DEMO_PAYMENTS`; webhook settles by reference/amount.
+4. **Reports:** snapshot selectors power UI; a server `/workspace/reports/summary` endpoint exposes period summary, P&L, VAT, mixes, top lists and trend series from the same selectors for API consumers.
 
 ---
 
-## 6. Security, tenancy and compliance (production)
+## 5. Offline & sync
 
-- Row-level `organization_id` scoping on every table; JWT access + httpOnly refresh cookies; MFA for owners/admins; API keys for integrations.
-- RBAC roles: owner, admin, manager, cashier, accountant, HR, warehouse, field staff, auditor — branch-level visibility.
-- Argon2/bcrypt passwords, TLS 1.3, encryption at rest, append-only audit log exported for tax retention (7 years), immutable invoice numbers.
-- No card data stored (gateway redirect/QR only); CSRF/CORS allowlist + per-tenant and IP rate limits.
-- VAT records and PAN/VAT printable invoices already follow the Nepali layout in the demo receipt; production adds CBMS credentials and official serial registration.
+- **Offline toggle** (top bar) or browser `offline` event enters local mode; cash and credit sales are validated locally with the shared pure rules and appended to `WorkspaceState` as pending invoices.
+- Each queued sale is persisted in `localStorage` (`nepalbiz-queue-v2`) with a UUID `clientUuid` and minimal server payload; a cached snapshot (`nepalbiz-cache-v2`) allows reload while the API is unreachable.
+- Going online (or `online` event) calls `POST /sales/sync`; the server processes each sale transactionally and skips duplicates by unique `(org_id, client_uuid)`. Successful items leave the queue, failures remain with a toast; the canonical snapshot replaces local state.
+- Digital payments are blocked offline; FonePay requires a server intent so it cannot settle offline.
+
+---
+
+## 6. Production operations
+
+- **Env config** (`server/src/config.ts`, see `.env.example`): `PORT`, `NODE_ENV`, `APP_ORIGIN`, `ALLOWED_ORIGINS`, `DATABASE_PATH`, `SESSION_DAYS`, `COOKIE_SECURE`, `BCRYPT_ROUNDS`, `ALLOW_DEMO`, `DEMO_PAYMENTS`, `DEMO_RETENTION_HOURS`, `CBMS_MODE`, `CBMS_URL`, `CBMS_API_KEY`, `PAYMENT_WEBHOOK_SECRET`, `SERVE_STATIC`, `STATIC_ROOT`.
+- **Build:** `tsc -b` (web) + `tsc -p tsconfig.server.json` + Vite production build + esbuild server bundle (`server/dist/index.js`, npm deps external).
+- **Run:** `NODE_ENV=production node server/dist/index.js`; graceful shutdown on SIGINT/SIGTERM; hourly demo cleanup timer.
+- **Backups:** `npm run backup` runs `VACUUM INTO` to a timestamped file under `backups/`. Schedule externally.
+- **Static serving:** `serveStatic` serves `dist/`; non-file GETs fall back to `index.html` (SPA routes) with CSP allowing self scripts/styles/fonts/data images. API paths never fall back.
+- **CI:** GitHub Actions `npm ci`, `npm test`, `npm run build`.
 
 ---
 
 ## 7. Verification
 
-- `npm test` — 19 unit tests covering VAT math, BS conversion, seed integrity across six verticals, stock/recipe deduction, credit limits, offline sync, GRN payables, khata payments, CBMS sync.
-- `npm run build` — strict TypeScript build + Vite production bundle.
-- Browser verification (Playwright, local): all nine app routes, all six vertical templates, onboarding, POS cash/FonePay/credit/offline/hold flows, KDS progression, table reservation, inventory adjust/GRN, appointment/booking creation, hotel check-in/out, gym renewal/class completion, pharmacy write-off, customer add/payment, staff clock, accounting expense/CBMS, CSV download, command palette, mobile 390px layout with no horizontal overflow, dark mode, EN/NE toggle.
+- 19 client/shared domain tests + 17 API integration tests using in-memory SQLite (auth, tenancy, RBAC, idempotent sync, payments/webhooks, CBMS, reports, vertical booking transitions, demo lifecycle).
+- TypeScript strict build for both app and server.
+- Manual Playwright verification: landing/auth UI, real signup → onboarding → seeded workspace, reload persistence, POS cash + FonePay QR + receipt, offline cash/credit queue and sync, catalogue create, team add + cashier RBAC (nav hidden, settings access denied), demo template switching, CSV export, mobile 390px overflow checks, production-bundle static serving under CSP.
 
 ---
 
-## 8. Deployment & roadmap
+## 8. Deliberate boundaries
 
-**Deploy (demo):** `npm run build` → static `dist/` (any static host; configure SPA fallback to `index.html`).
-
-**CI:** GitHub Actions runs `npm ci`, `npm test`, `npm run build` on push/PR.
-
-**Roadmap from `prompt.md`:**
-- **Phase 1 (next):** Node/Postgres or SQLite backend implementing the API above, real auth/tenancy/RBAC, real offline IndexedDB sync, PDF/ESC-POS receipts.
-- **Phase 2:** multi-branch stock transfers, supplier ledger workflows, CRM pipeline, HR payroll with SSF/tax rules, scheduled reports.
-- **Phase 3:** manufacturing BOM/work orders, logistics/delivery app, marketing campaigns via SMS/WhatsApp, device/IoT integrations.
-- **Phase 4:** remaining industry templates (logistics, manufacturing, education, real estate, agriculture, ecommerce, cinema, services), mobile apps, marketplace, live payment/IRD gateway credentials.
+Single-node SQLite architecture (swap repository queries for Postgres before horizontal scale), in-process rate limiting, provider-agnostic HMAC webhook plus demo payment intents (map real FonePay/eSewa/Khalti contracts), CBMS HTTP adapter target contract configurable, reminders/invites recorded in-app rather than wired to SMS/email vendors, browser print dialog for 80mm receipts, indicative payroll, partial UI localisation. See README "Honest scope notes".

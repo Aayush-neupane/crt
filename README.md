@@ -1,45 +1,24 @@
 # NepalBiz OS
 
-**One platform. Total control for your business.**
+**One ledger for every Nepali business.**
 
-A unified business operations platform for Nepal, built after reverse-engineering the restaurant SaaS context of [SajiloRMS](https://sajilorms.com/) and [RestroPasa](https://restropasa.com/) and extending the same core to **six business verticals**: restaurant & cafe, retail & grocery, pharmacy & clinic, salon & spa, gym & fitness, and hotel & lodge.
+A full-stack, multi-tenant business operating system for Nepal: POS & billing, inventory & recipes, accounting & VAT, khata, staff, bookings and reports across six trades — restaurant & cafe, retail & grocery, pharmacy & clinic, salon & spa, gym & fitness, and hotel & lodge.
 
-The marketing site and a fully interactive, persistent demo workspace live in this repo. No signup, no backend, no card — open it and start clicking.
+Built after reverse-engineering [SajiloRMS](https://sajilorms.com/) and [RestroPasa](https://restropasa.com/) (see [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md)) and extending their restaurant-only context into one shared platform for Nepali businesses.
 
 ---
 
-## What is inside
+## Stack
 
-### 1. Marketing site (`/`)
-- Hero with a live product collage, 6-vertical ticker, stats band and conversion-focused pricing in NPR.
-- **Interactive industry explorer** — switch between the six templates and preview their workflow (floor + KDS, reorder list, expiry radar, appointment book, class/renewal board, room board).
-- Bento feature grid, 3-step onboarding story, Nepal-first section (BS calendar, VAT 13% / CBMS, FonePay QR, offline, Nepali/English, multi-branch).
-- Four-tier pricing with monthly/yearly toggle (Starter NPR 999, Growth NPR 1,499, Professional NPR 1,999, Enterprise custom).
-- Scenarios, 8-question FAQ, CTA, footer, EN/नेपाली toggle, responsive nav.
-
-### 2. Onboarding (`/start`)
-- Pick one of six industry templates, rename the business and first branch, and launch a seeded workspace with **~300 bills, 30 days of history, staff, customers, suppliers, stock and domain objects** (tables, appointments, rooms, memberships, batches).
-- Existing workspaces show a resume banner; launching another template replaces the current demo workspace (explicitly warned).
-
-### 3. Workspace app (`/app`)
-| Area | What works |
+| Layer | Technology |
 |---|---|
-| **Dashboard** | Today's sales/bills/avg ticket/VAT, 14-day bar chart, payment-mix donut, top sellers, low stock, vertical-specific "today" panel (KDS + floor, reorder list, expiry radar, appointments, memberships, front desk). |
-| **POS & Billing** | Category tabs, search, item grid with Rx/Low/Expiring flags, vertical order types, table picker, customer picker, qty steppers, note, %/NPR discount, VAT 13%, six payment methods, FonePay dynamic QR modal, receipt modal with print support, hold/restore orders, credit-limit validation. |
-| **Operations** | Restaurant: KDS lanes (new → preparing → ready → served) + floor map + order history. Salon: appointment book + new appointment. Hotel: room board, stays, check-in/out, new booking. Gym: memberships with renewals, class board. Pharmacy: expiry radar with write-offs. Retail: sales log + reorder cards. |
-| **Inventory** | Unified stock table (catalogue items + ingredients/supplies), low-stock & expiry filters, stock value, adjust/wastage modal, multi-line purchase/GRN modal with supplier payable, recent movements, supplier & purchase lists. |
-| **Accounting** | Period switcher; P&L overview, VAT snapshot, category mix, sales invoices with receipt view, VAT return with CBMS sync action, expenses + add-expense modal, double-entry journal + trial balance. |
-| **Customers** | Search/filter, add customer, customer 360 modal with loyalty points, udhaaro credit khata, receive payment, WhatsApp/SMS reminder (demo), recent purchases and credit ledger. |
-| **Staff** | Attendance clock in/out, shift roster, payroll preview (indicative SSF/tax), add staff modal. |
-| **Reports** | Period trends (hourly/daily), payment mix, top items/customers, category mix, peak hours, branch comparison, CSV export. |
-| **Settings** | Business profile, PAN/VAT, VAT rate, invoice prefix, receipt footer, payment method toggles, branch add, dark/light theme, EN/नेपाली, low-stock alerts, JSON export, clear/reset workspace, audit trail. |
-
-Cross-cutting:
-- **Nepal-first:** NPR formatting (en-IN grouping), VAT 13% invoices, Bikram Sambat dates beside AD, IRD CBMS sync simulation, eSewa/Khalti/FonePay, udhaaro, Nepali Devanagari font.
-- **Offline simulation:** toggle offline in the top bar; sales still complete, queue with visible pending count, and sync when you go back online. Offline state and queue survive reload.
-- **Command palette:** `⌘K` / topbar search jumps to pages, catalogue items, customers and invoices.
-- **Persistence:** workspace saved to `localStorage`; theme and language persist; reset or switch template any time.
-- **Accessibility & responsiveness:** keyboard-focus rings, modal escape/overlay close, reduced-motion support, no horizontal overflow at 390px across app pages.
+| **Web app** | React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Lucide icons |
+| **API** | Hono 5, Zod 4, bcryptjs, Node 22+ `node:sqlite` (SQLite WAL mode) |
+| **Auth** | httpOnly `SameSite=Lax` session cookies, hashed session tokens, role-based access control |
+| **Offline** | Cached workspace snapshot + queued offline sales with idempotency keys → `/api/v1/sales/sync` |
+| **Payments** | Server-side payment intents + dynamic QR payload; simulated settlement in demo mode, HMAC-SHA256 webhooks in production |
+| **Tax** | 13% VAT, immutable invoice series, double-entry journal, VAT return, IRD CBMS sync (`demo` / `http` / `disabled`) |
+| **Design** | Editorial serif display (Instrument Serif) + Geist UI + Geist Mono metadata; self-hosted fonts; light/dark themes |
 
 ---
 
@@ -47,70 +26,153 @@ Cross-cutting:
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # type-check + production build
-npm run preview    # preview dist
-npm test           # vitest unit suite
+cp .env.example .env      # optional — defaults work locally
+npm run dev -- --port 5174
 ```
 
-Tech: React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router 7, Lucide icons, `nepali-date-converter`, self-hosted variable fonts (Sora, Inter, Noto Sans Devanagari).
+- Web: `http://localhost:5174`
+- API: `http://localhost:8787` (Vite proxies `/api` to it)
+- SQLite database: `./data/nepalbiz.db` (created on first boot)
 
----
+Open the landing page and click **Explore live demo**, or create an account at `/signup` and pick a trade template.
 
-## Suggested demo path
+### Production build & run
 
-1. From `/`, click **Explore live demo** → pick a template → **Launch my workspace**.
-2. On **POS**, add Chicken Momo + Masala Tea, hold the order, restore it, choose **FonePay** → **Show QR** → **Mark as paid** → view/print receipt.
-3. Toggle **Online → Offline**, make a cash sale, open **Operations** to see the new KDS ticket, mark it preparing/ready/served, switch to **Tables** and reserve a table.
-4. Go back online to sync the queued invoice; open **Accounting → VAT return** and sync CBMS.
-5. Adjust stock / receive a purchase in **Inventory**, receive an udhaaro payment in **Customers**, clock a staff member in **Staff**, export CSV in **Reports**, and try dark mode + नेपाली in **Settings**.
-6. Switch industry from the sidebar workspace card to try **Pharmacy**, **Salon**, **Gym**, **Hotel** or **Retail**.
-
----
-
-## Architecture
-
-```
-src/
-  lib/
-    types.ts        Domain entities (org, branches, items, stock, invoices, customers, bookings, rooms…)
-    seed.ts         Deterministic 30-day seed generator for all six verticals
-    operations.ts   Pure state transitions (makeSale, stock adjust/GRN, expenses, khata, attendance…)
-    selectors.ts    Derived analytics, stock helpers, VAT/P&L, ledgers, KDS/booking filters
-    store.tsx       React context store with localStorage persistence, toasts, offline sync
-    format.ts       NPR, dates, Bikram Sambat, payment labels
-    calc.ts         Cart totals & VAT math
-    verticals.ts    Vertical metadata, modules and defaults
-    i18n.ts         EN + Nepali dictionary
-  components/       UI primitives, charts, QR, receipt, app shell, operations boards
-  pages/            Landing, Onboarding, Dashboard, POS, Operations, Inventory, Accounting,
-                    Customers, Staff, Reports, Settings
-docs/
-  REVERSE_ENGINEERING.md   Findings from SajiloRMS + RestroPasa and how they shaped this build
-prompt.md           The original NepalBiz OS product brief
+```bash
+npm run build             # type-check web + server, build SPA and bundle server/dist/index.js
+NODE_ENV=production \
+APP_ORIGIN=https://your-domain.np \
+COOKIE_SECURE=true \
+PAYMENT_WEBHOOK_SECRET=<long-random-secret> \
+ALLOW_DEMO=false \
+DATABASE_PATH=/var/lib/nepalbiz/nepalbiz.db \
+npm start                 # serves API + built SPA on PORT (default 8787)
 ```
 
-**Data flow:** every UI action calls a pure function in `lib/operations.ts` (or store helper) against one immutable `WorkspaceState`; the provider commits the new state, persists it, and surfaces validation errors/success through toasts. No page keeps duplicate domain state — POS, inventory, KDS, khata, VAT and reports all read the same arrays. A sale updates invoice sequence, stock (direct stock or recipe ingredients), movements, customer points/credit and audit in one transition.
+Production checklist:
+- Terminate TLS at a reverse proxy (Caddy, Nginx) and proxy to `PORT`; set `APP_ORIGIN` to the public HTTPS URL and keep `COOKIE_SECURE=true`.
+- Put `DATABASE_PATH` on a persistent volume and schedule `npm run backup` (uses `VACUUM INTO` into `backups/`).
+- Set a strong `PAYMENT_WEBHOOK_SECRET`; use `CBMS_MODE=http` with `CBMS_URL` + `CBMS_API_KEY` when IRD credentials are available.
+- Disable demo (`ALLOW_DEMO=false`) and simulated payments (`DEMO_PAYMENTS=false`) on public production.
+- Health check: `GET /api/v1/health`. Server logs are structured by request via Hono logger; container/systemd should supervise the process (`SIGTERM` triggers graceful shutdown).
+- SQLite in WAL mode is production-grade for a single node; for horizontal scaling move the repository layer to Postgres (schema reference in `server/src/schema.ts`).
 
-**Testing:** `src/lib/core.test.ts` covers money/VAT rounding, BS date conversion and Nepali digits, seed integrity for all six verticals, stock deduction (direct + recipe), credit-limit enforcement, offline queue/sync, purchase receiving/payables, khata payments and CBMS sync. 19 tests, all passing. Build and interactive browser flows (all pages, vertical flows, POS/offline/FonePay, CRUD actions, CSV download, mobile layout) were verified locally.
+### Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs API (`tsx watch`) + Vite together. Pass Vite flags: `npm run dev -- --port 5174` |
+| `npm run dev:web` / `npm run dev:server` | Run either half separately |
+| `npm run build` | Type-checks web and API, builds SPA, bundles server |
+| `npm start` | Production server (API + static `dist/`) |
+| `npm test` | Vitest: client domain tests + API integration tests (in-memory SQLite) |
+| `npm run typecheck` | `tsc -b` and server `tsconfig.server.json` |
+| `npm run backup` | Point-in-time SQLite backup into `backups/` |
 
 ---
 
-## Reverse engineering context
+## What is included
 
-See [`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md) for the full teardown:
-- **SajiloRMS:** restaurant-management positioning, one-time NPR 25k/45k licence + AMC, table/QR-menu/analytics anchor features, multi-platform downloads, Itahari base.
-- **RestroPasa:** subscription NPR 999–1,999/mo, FonePay dynamic QR, KDS/BDS, offline-first, recipe costing, udhaaro + loyalty, double-entry accounting + IRD CBMS, rich JSON-LD/SEO and product-UI hero collage.
-- **Gap → NepalBiz OS:** same Nepal-first primitives extended into a multi-vertical, unified-ledger product with accessible NPR subscription pricing and a genuinely interactive demo.
+### Marketing site (`/`)
+Editorial product site: live workspace preview in the hero, platform modules, six-trade interactive explorer, Nepal-first compliance band, onboarding steps, clear NPR pricing, FAQ and footer. Sign in / Create account / live demo are all wired to the real API. EN/नेपाली toggle.
+
+### Authentication & onboarding (`/signup`, `/login`, `/start`)
+- Email signup with password rules, bcrypt hashing, session cookie, login/logout, password change, session revocation.
+- Demo login creates an isolated temporary tenant seeded with a chosen trade, cleaned up after 24 hours.
+- Onboarding creates a real workspace and seeds ~300 bills, 30 days of history, catalogue, staff, guests, suppliers, tables/appointments/rooms/memberships/batches.
+
+### Workspace (`/app`)
+| Area | Capabilities |
+|---|---|
+| **Dashboard** | Today's sales/bills/avg ticket/VAT, 14-day chart, payment mix, top sellers, low stock, vertical-specific operations widget (KDS/floor, reorder list, expiry radar, appointments, memberships, room board), recent bills. |
+| **POS** | Catalogue grid, search/category, order types, tables, guests, notes, %/NPR discount, server-recomputed 13% VAT, six payment methods, FonePay dynamic-QR intent + settlement, printable receipt, held orders, credit-limit enforcement, offline queue. |
+| **Operations** | Restaurant: KDS lanes + floor map + order history. Salon: appointment book + new booking. Hotel: room board, stays, check-in/out, new booking. Gym: memberships with renewals + class board. Pharmacy: expiry radar with batch write-off. Retail: sales log + reorder cards. |
+| **Catalogue** | Full item management: create/edit/archive, pricing & margin, kinds, stock tracking/reorder, batches & expiry, Rx flag, station/duration, supplier, recipe ingredient editor for restaurants. |
+| **Inventory** | Stock value, low stock, expiry tracking, adjustments & wastage, multi-line purchase/GRN with supplier payable, supplier payments, stock movements, supplier ledgers. |
+| **Accounting** | Period switcher; P&L overview; sales invoices with receipts; VAT return; CBMS sync; expenses; double-entry journal and trial balance derived from every sale, purchase and expense. |
+| **Customers** | Search/filter, add customer, customer 360 modal with loyalty points, udhaaro khata, receive payment, reminder, credit ledger, purchase history, membership renewal. |
+| **Staff** | Attendance clock in/out, shift roster, payroll preview, add staff. |
+| **Reports** | Sales trend, payment mix, top items/customers, category mix, peak hours, branch comparison, CSV export. |
+| **Settings** | Business profile, branches, team & roles (add/change/remove, enforced by API), tax & invoice series, payment method toggles, theme/language, low-stock alerts, password change, JSON export, demo reset, audit trail. |
+
+### Nepal-first & offline
+- Bikram Sambat dates beside AD (Nepali months/digits in `ne` mode), NPR en-IN grouping.
+- VAT 13% invoices, immutable numbering `PREFIX-<BS year>-0001`, input VAT on purchases, CBMS sync state.
+- Offline mode: cash and credit sales calculate locally, queue in browser storage with idempotency keys, and sync when back online. Cached snapshot keeps the workspace usable if the API is unreachable at boot.
+- FonePay flow: server payment intent (amount + reference) → QR modal → demo settlement or signed provider webhook (`x-nb-signature`, HMAC-SHA256 of raw body).
+- Role-based access for 8 roles (owner, admin, manager, cashier, accountant, HR, warehouse, auditor) enforced server-side; UI hides inaccessible sections.
 
 ---
 
-## Scope & production notes
+## Architecture at a glance
 
-This repository is a **front-end product demo** with a simulated backend surface:
-- Data lives in this browser only (localStorage); there is no multi-tenant API/auth/database yet.
-- FonePay QR, eSewa/Khalti settlement, WhatsApp/SMS reminders, CBMS sync, JSON backup and offline sync are simulated locally.
-- Print uses the browser print dialog with an 80mm receipt layout; hardware ESC/POS, barcode scanners and weight scales are not wired up.
-- Payroll is an indicative estimate, not a statutory SSF/tax calculation.
+```
+Browser (React SPA)
+  │  /api/v1/* (same-origin in prod, Vite proxy in dev)
+  ▼
+Hono API  ── origin/CSRF guard ── rate limits ── secure headers ── body limit
+  ├─ auth (bcrypt + hashed session tokens)
+  ├─ workspace / reports (tenant-scoped snapshot + server reports)
+  ├─ sales / KDS / payment intents / held orders / webhooks
+  ├─ operations (inventory, GRN, catalogue, customers, staff, bookings, tables, rooms, expenses)
+  ├─ team (members & role assignments)
+  └─ SQLite (WAL, foreign keys, composite org-scoped keys, migrations)
+```
 
-The roadmap and full target architecture (multi-tenant auth, offline IndexedDB/SQLite sync, real payment/IRD integrations, hardware, mobile apps) are described in [`prompt.md`](prompt.md).
+- `server/src/` — API app, auth, domain rules, schema/migrations, seed importer, snapshot builder, validation, tests.
+- `src/lib/` — API client, store (auth/workspace/offline queue), permissions, pure domain helpers, formatting/BS dates, vertical metadata.
+- `src/pages/` & `src/components/` — landing, auth, onboarding and workspace modules.
+- `scripts/dev.mjs` — dual dev runner; `scripts/backup.mjs` — SQLite backup.
+
+More detail in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+### Key API routes
+
+```
+POST /api/v1/auth/signup | login | demo | logout | change-password
+GET  /api/v1/auth/me
+GET/POST /api/v1/workspace                 (snapshot / create or replace demo template)
+POST /api/v1/workspace/reset               (demo workspaces only)
+PATCH /api/v1/workspace/organization | settings
+POST /api/v1/workspace/branches
+GET  /api/v1/workspace/export | audit | reports/summary
+POST /api/v1/workspace/cbms/sync
+GET/POST/PATCH/DELETE /api/v1/team/:id?
+POST /api/v1/sales | sales/sync            (idempotent clientUuid)
+PATCH /api/v1/invoices/:id/kds
+POST/GET /api/v1/payment-intents/:id? | /:id/simulate
+POST /api/v1/webhooks/payments/:provider   (HMAC-SHA256)
+POST/DELETE /api/v1/held-orders/:id?
+POST /api/v1/inventory/:refId/adjust | purchases | suppliers/:id/pay
+POST/PATCH/DELETE /api/v1/items/:id?
+POST /api/v1/customers | customers/:id/payments | reminders | membership/renew
+POST /api/v1/staff | staff/:id/attendance/toggle
+POST /api/v1/bookings | PATCH bookings/:id/status
+PATCH /api/v1/tables/:id | rooms/:id
+POST /api/v1/expenses
+GET  /api/v1/health
+```
+
+---
+
+## Testing & verification
+
+- `npm test` — 36 tests: 19 domain unit tests (VAT math, BS conversion, seed integrity across six verticals, stock/recipe deduction, credit limits, offline sync, purchases, khata, CBMS) + 17 API integration tests (auth, duplicate email, password change & session revocation, tenant isolation, CSRF origin rejection, RBAC team management, sales idempotency, stock deduction, credit limits, FonePay intent + webhook signature, batch sync, held orders, KDS, stock adjust, purchase/GRN, supplier pay, catalogue CRUD, expenses, CBMS, reports, settings/branches, bookings/stay room transitions, gym renewal, staff attendance, demo cleanup constraints).
+- `npm run build` — strict TypeScript web + server and production bundles.
+- Browser-verified with Playwright against the running stack: real signup → onboarding → workspace, session persistence on reload, POS cash + FonePay QR + receipt, offline cash/credit queue + sync, catalogue add, team add and cashier RBAC (hidden nav + access-denied page), demo template switching, CSV export, production server CSP/static serving.
+- CI (`.github/workflows/ci.yml`): `npm ci`, `npm test`, `npm run build`.
+
+---
+
+## Honest scope notes
+
+This is a complete single-node production application, not a multi-region SaaS platform. Before handling real money and live IRD filings:
+- FonePay/eSewa/Khalti provider-specific signature adapters and credentials must replace the generic HMAC webhook + demo intent settlement (`DEMO_PAYMENTS=false` disables simulation). Card/eSewa/Khalti are recorded as counter settlements.
+- CBMS `http` mode posts the invoice batch to a configured endpoint; map it to the exact IRD CBMS contract with your registered credentials.
+- Reminder actions and email invites are recorded in the app; wire an SMS/WhatsApp/email provider.
+- Payroll is an indicative preview, not a statutory SSF/income-tax calculation.
+- SQLite runs on one node; use Postgres and object storage before horizontal scaling. Rate limiting is in-process.
+- Thermal print uses the browser print dialog (80mm receipt CSS); hardware ESC/POS drivers, barcode scanners and weighing scales are not bundled.
+- UI localisation covers the shell and key actions; domain copy remains English.
+
+Roadmap and original product brief: [`prompt.md`](prompt.md).
