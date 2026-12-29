@@ -235,7 +235,7 @@ function Hero({ lang, onStart }: { lang: Lang; onStart: () => void }) {
               ))}
             </div>
             <p className="text-xs leading-snug text-muted">
-              <span className="font-semibold text-ink">6 ready workspaces</span> with 140+ seeded bills across Nepal
+              <span className="font-semibold text-ink">6 ready workspaces</span> with 300+ seeded bills across Nepal
             </p>
           </div>
         </div>

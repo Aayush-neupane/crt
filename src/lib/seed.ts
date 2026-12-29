@@ -228,20 +228,20 @@ function buildBundle(verticalId: VerticalId, base: Date, rng: () => number): See
         active: true,
       })
       const items: Item[] = [
-        p('itm-r1', 'Basmati Rice 5kg', 'Staples', 1250, 1080, 18, 6, 'GRO-001', 'bag'),
-        p('itm-r2', 'Sunflower Oil 1L', 'Staples', 320, 275, 24, 8, 'GRO-002', 'bottle'),
-        p('itm-r3', 'Toor Dal 1kg', 'Staples', 210, 175, 16, 6, 'GRO-003', 'kg'),
-        p('itm-r4', 'Sugar 1kg', 'Staples', 110, 92, 30, 10, 'GRO-004', 'kg'),
+        p('itm-r1', 'Basmati Rice 5kg', 'Staples', 1250, 960, 18, 6, 'GRO-001', 'bag'),
+        p('itm-r2', 'Sunflower Oil 1L', 'Staples', 320, 242, 24, 8, 'GRO-002', 'bottle'),
+        p('itm-r3', 'Toor Dal 1kg', 'Staples', 210, 158, 16, 6, 'GRO-003', 'kg'),
+        p('itm-r4', 'Sugar 1kg', 'Staples', 110, 84, 30, 10, 'GRO-004', 'kg'),
         p('itm-r5', 'Salt 1kg', 'Staples', 30, 22, 40, 12, 'GRO-005', 'pack'),
-        p('itm-r6', 'Wai Wai Noodles 75g', 'Snacks', 25, 19, 120, 40, 'SNK-001'),
-        p('itm-r7', 'Glucose Biscuits', 'Snacks', 60, 45, 45, 15, 'SNK-002'),
-        p('itm-r8', 'Coca-Cola 1.25L', 'Beverages', 150, 118, 28, 10, 'BEV-001', 'bottle'),
-        p('itm-r9', 'Tea Leaves 250g', 'Beverages', 280, 235, 14, 5, 'BEV-002', 'pack'),
-        p('itm-r10', 'Milk 1L', 'Dairy', 105, 88, 7, 10, 'DRY-001', 'carton'),
-        p('itm-r11', 'Eggs (10 pcs)', 'Dairy', 180, 155, 9, 5, 'DRY-002', 'tray'),
-        p('itm-r12', 'Bread 400g', 'Dairy', 70, 55, 10, 6, 'DRY-003', 'pack'),
-        p('itm-r13', 'Surf Excel 1kg', 'Household', 340, 295, 8, 3, 'HH-001', 'pack'),
-        p('itm-r14', 'Colgate 100g', 'Personal Care', 130, 105, 20, 8, 'PC-001', 'tube'),
+        p('itm-r6', 'Wai Wai Noodles 75g', 'Snacks', 25, 18, 120, 40, 'SNK-001'),
+        p('itm-r7', 'Glucose Biscuits', 'Snacks', 60, 44, 45, 15, 'SNK-002'),
+        p('itm-r8', 'Coca-Cola 1.25L', 'Beverages', 150, 112, 28, 10, 'BEV-001', 'bottle'),
+        p('itm-r9', 'Tea Leaves 250g', 'Beverages', 280, 210, 14, 5, 'BEV-002', 'pack'),
+        p('itm-r10', 'Milk 1L', 'Dairy', 105, 78, 7, 10, 'DRY-001', 'carton'),
+        p('itm-r11', 'Eggs (10 pcs)', 'Dairy', 180, 136, 9, 5, 'DRY-002', 'tray'),
+        p('itm-r12', 'Bread 400g', 'Dairy', 70, 52, 10, 6, 'DRY-003', 'pack'),
+        p('itm-r13', 'Surf Excel 1kg', 'Household', 340, 254, 8, 3, 'HH-001', 'pack'),
+        p('itm-r14', 'Colgate 100g', 'Personal Care', 130, 96, 20, 8, 'PC-001', 'tube'),
       ]
       const customers = [
         cust(1, 'Mina Tamang', { tags: ['Regular'], creditLimit: 4000 }),
@@ -563,13 +563,22 @@ export function buildSeed(
   const bundle = buildBundle(verticalId, now, rng)
   const settings = defaultSettings()
 
+  // Keep demo overheads in proportion to each template's seeded sales volume.
+  const expenseScale: Record<VerticalId, number> = {
+    restaurant: 0.46,
+    retail: 0.2,
+    pharmacy: 0.27,
+    salon: 0.6,
+    gym: 0.52,
+    hotel: 0.42,
+  }
   const expenses: Expense[] = bundle.expenses.map((e, i) => ({
     id: `exp-${i + 1}`,
     date: addDays(now, -e.daysAgo).toISOString(),
     branchId: 'br-main',
     category: e.category,
     description: e.description,
-    amount: e.amount,
+    amount: Math.round((e.amount * expenseScale[verticalId]) / 100) * 100,
     paymentMethod: i % 3 === 0 ? 'bank' : i % 3 === 1 ? 'fonepay' : 'cash',
   }))
 
@@ -593,26 +602,39 @@ export function buildSeed(
 
   const pick = <T,>(arr: T[]) => arr[Math.floor(rng() * arr.length)]
   const items = bundle.items.filter((i) => i.active)
+  const pickItem = () => {
+    const weighted = items.map((it) => ({ it, w: 1 / Math.pow(1 + it.price / 500, 1.3) }))
+    const total = weighted.reduce((s, x) => s + x.w, 0)
+    let ticket = rng() * total
+    for (const x of weighted) {
+      ticket -= x.w
+      if (ticket <= 0) return x.it
+    }
+    return items[items.length - 1]
+  }
 
   const creditMethods: PaymentMethod[] = ['cash', 'cash', 'cash', 'fonepay', 'fonepay', 'fonepay', 'esewa', 'esewa', 'khalti', 'card', 'credit']
 
   for (let daysAgo = 30; daysAgo >= 0; daysAgo--) {
-    const count = daysAgo === 0 ? 7 : 3 + Math.floor(rng() * 4)
+    const count = daysAgo === 0 ? 8 : 8 + Math.floor(rng() * 5)
     for (let k = 0; k < count; k++) {
       const dateObj = addDays(now, -daysAgo)
       let hour: number
       if (daysAgo === 0) {
-        hour = [9, 10, 12, 13, 15, 17, 19][k % 7]
+        hour = [9, 10, 11, 12, 13, 14, 16, 18][k % 8]
       } else {
         hour = 9 + Math.floor(rng() * 12)
       }
       dateObj.setHours(hour, Math.floor(rng() * 55), 0, 0)
+      if (verticalId === 'restaurant' && daysAgo === 0 && k < 3) {
+        dateObj.setTime(now.getTime() - (16 - k * 6) * 60000)
+      }
       const iso = dateObj.toISOString()
 
-      const lineCount = 1 + Math.floor(rng() * 3)
+      const lineCount = 2 + Math.floor(rng() * 2)
       const chosen: Item[] = []
       while (chosen.length < Math.min(lineCount, items.length)) {
-        const candidate = pick(items)
+        const candidate = pickItem()
         if (!chosen.includes(candidate)) chosen.push(candidate)
       }
       const lines = chosen.map((it) => ({
