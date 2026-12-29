@@ -1,5 +1,14 @@
 export type VerticalId = 'restaurant' | 'retail' | 'pharmacy' | 'salon' | 'gym' | 'hotel'
 export type Lang = 'en' | 'ne'
+export type Role =
+  | 'owner'
+  | 'admin'
+  | 'manager'
+  | 'cashier'
+  | 'accountant'
+  | 'hr'
+  | 'warehouse'
+  | 'auditor'
 export type PaymentMethod = 'cash' | 'fonepay' | 'esewa' | 'khalti' | 'card' | 'credit'
 export type ItemKind = 'product' | 'dish' | 'service' | 'medicine' | 'membership'
 export type BranchFilter = 'all' | string

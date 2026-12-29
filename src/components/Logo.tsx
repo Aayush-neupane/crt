@@ -16,24 +16,26 @@ export function Logo({
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <span
         className={cn(
-          'relative grid size-9 shrink-0 place-items-center rounded-[11px] shadow-sm',
-          sidebar ? 'bg-lime text-lime-ink' : 'bg-sidebar text-[#F6F5EF]',
+          'relative grid size-8 shrink-0 place-items-center rounded-[9px]',
+          sidebar ? 'bg-lime text-lime-ink' : 'bg-brand text-[#F8F7F2]',
         )}
       >
-        <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
-          <path d="M6 18V6h3l6 7.2V6h3v12h-3l-6-7.2V18z" fill="currentColor" />
+        <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true">
+          <path d="M5.5 18.5V5.5h2.9l7.2 8.3V5.5h2.9v13h-2.9l-7.2-8.3v8.3z" fill="currentColor" />
         </svg>
-        {showDot && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-lime" />}
+        {showDot && <span className="absolute right-[5px] top-[5px] size-1.5 rounded-full bg-lime" />}
       </span>
       {!markOnly && (
         <span
           className={cn(
-            'font-display text-[1.06rem] font-semibold tracking-[-0.025em]',
+            'font-sans text-[1.02rem] font-semibold tracking-[-0.035em]',
             sidebar ? 'text-sidebar-ink' : 'text-ink',
           )}
         >
           NepalBiz
-          <span className={sidebar ? 'text-lime' : 'text-brand dark:text-lime'}> OS</span>
+          <span className={cn('ml-1 font-mono text-[9px] font-medium uppercase tracking-[0.14em]', sidebar ? 'text-lime' : 'text-muted')}>
+            OS
+          </span>
         </span>
       )}
     </span>

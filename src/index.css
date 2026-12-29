@@ -3,57 +3,60 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --paper: #f5f4ee;
-  --surface: #ffffff;
-  --surface-2: #f8f9f5;
-  --ink: #122019;
-  --ink-soft: #33443a;
-  --muted: #5f7166;
-  --line: #e0e5dd;
-  --line-strong: #cdd6cb;
-  --brand: #145c36;
-  --brand-strong: #0e4428;
-  --brand-soft: #e6f0e7;
-  --lime: #c8f169;
-  --lime-ink: #1c3308;
-  --danger: #c2412d;
-  --warn: #a85a08;
-  --ok: #15803d;
-  --sidebar: #0f2a1c;
-  --sidebar-2: #163a27;
-  --sidebar-ink: #eef5ef;
-  --sidebar-muted: #9bb3a2;
-  --ring: #2f8858;
+  --paper: #f3f1ea;
+  --surface: #fcfbf8;
+  --surface-2: #f6f4ee;
+  --ink: #141a16;
+  --ink-soft: #3c463f;
+  --muted: #6c746d;
+  --line: #e1ddd3;
+  --line-strong: #c9c4b8;
+  --brand: #143d2b;
+  --brand-strong: #0c2a1d;
+  --brand-soft: #e4ece5;
+  --lime: #d8f27a;
+  --lime-ink: #1b2b08;
+  --danger: #b3402b;
+  --warn: #96560f;
+  --ok: #1f7a4a;
+  --sidebar: #102019;
+  --sidebar-2: #172c22;
+  --sidebar-ink: #eef2eb;
+  --sidebar-muted: #90a195;
+  --ring: #2e7d57;
+  --rust: #b05f3a;
 }
 
 .dark {
-  --paper: #0a110d;
-  --surface: #111a14;
-  --surface-2: #15211a;
-  --ink: #ecf3ed;
-  --ink-soft: #c9d8cd;
-  --muted: #92a698;
-  --line: #23332a;
-  --line-strong: #31463a;
-  --brand: #4bab76;
-  --brand-strong: #78cf9b;
-  --brand-soft: #16301f;
-  --lime: #c8f169;
-  --lime-ink: #16260a;
-  --danger: #f07a63;
-  --warn: #e9a23b;
-  --ok: #5fd68b;
+  --paper: #0b110d;
+  --surface: #111813;
+  --surface-2: #151f18;
+  --ink: #edf1eb;
+  --ink-soft: #c6d0c8;
+  --muted: #93a096;
+  --line: #232e27;
+  --line-strong: #334239;
+  --brand: #5fb285;
+  --brand-strong: #7bc79a;
+  --brand-soft: #172a20;
+  --lime: #d8f27a;
+  --lime-ink: #18260a;
+  --danger: #e8765f;
+  --warn: #e2a14d;
+  --ok: #5cc98b;
   --sidebar: #08110c;
-  --sidebar-2: #112319;
-  --sidebar-ink: #eef5ef;
-  --sidebar-muted: #8ba393;
-  --ring: #5fd68b;
+  --sidebar-2: #112119;
+  --sidebar-ink: #eef2eb;
+  --sidebar-muted: #8b9b90;
+  --ring: #65c796;
+  --rust: #d18860;
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-np: "Noto Sans Devanagari Variable", "Inter Variable", sans-serif;
+  --font-sans: "Geist Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Instrument Serif", "Noto Serif Devanagari Variable", Georgia, "Times New Roman", serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-np: "Noto Sans Devanagari Variable", "Geist Variable", sans-serif;
 
   --color-paper: var(--paper);
   --color-surface: var(--surface);
@@ -76,6 +79,7 @@
   --color-sidebar-ink: var(--sidebar-ink);
   --color-sidebar-muted: var(--sidebar-muted);
   --color-ring: var(--ring);
+  --color-rust: var(--rust);
 }
 
 * {
@@ -91,8 +95,8 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: "cv11", "ss01";
+  font-family: "Geist Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "ss01", "ss02";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -120,66 +124,92 @@ button {
 }
 
 .font-np {
-  font-family: "Noto Sans Devanagari Variable", "Inter Variable", sans-serif;
+  font-family: "Noto Sans Devanagari Variable", "Geist Variable", sans-serif;
+}
+.font-np .font-display,
+.font-np.font-display {
+  font-family: "Noto Serif Devanagari Variable", "Instrument Serif", serif;
 }
 
 .num {
   font-variant-numeric: tabular-nums;
 }
 
+.eyebrow {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.mono {
+  font-family: "Geist Mono Variable", ui-monospace, monospace;
+}
+
 /* ---------- Marketing helpers ---------- */
 
 .marketing-wrap {
-  width: min(1200px, calc(100% - 2.5rem));
+  width: min(1200px, calc(100% - 3rem));
   margin-inline: auto;
 }
 
 @media (max-width: 640px) {
   .marketing-wrap {
-    width: calc(100% - 1.75rem);
+    width: calc(100% - 2.25rem);
   }
 }
 
 .landing-section {
-  padding-block: clamp(4.5rem, 9vw, 8rem);
+  padding-block: clamp(4.75rem, 9vw, 8.5rem);
 }
 
-.grid-paper {
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--brand) 8%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--brand) 8%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
+.hairline {
+  border-top: 1px solid var(--line);
 }
 
-.dotted-paper {
-  background-image: radial-gradient(color-mix(in srgb, var(--brand) 18%, transparent) 1px, transparent 1px);
-  background-size: 18px 18px;
+.rule-grid {
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
+  background-size: calc(100% / 6) 100%;
+}
+
+.ledger-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    color-mix(in srgb, var(--line) 75%, transparent) 31px,
+    color-mix(in srgb, var(--line) 75%, transparent) 32px
+  );
+}
+
+.paper-noise {
+  position: relative;
+}
+.paper-noise::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 .text-gradient-brand {
-  background: linear-gradient(100deg, var(--brand) 10%, #3d9b66 55%, #7fae2a 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.dark .text-gradient-brand {
-  background: linear-gradient(100deg, #7bd49d 10%, #c8f169 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--brand);
 }
 
 .card-lift {
   transition:
-    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    box-shadow 220ms ease,
-    border-color 220ms ease;
+    transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 200ms ease,
+    border-color 200ms ease;
 }
 
 .card-lift:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 18px 40px -24px rgb(15 42 28 / 0.35);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px -28px rgb(16 32 25 / 0.45);
   border-color: var(--line-strong);
 }
 
@@ -196,7 +226,7 @@ button {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -205,7 +235,7 @@ button {
 }
 
 .rise {
-  animation: rise 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   animation-delay: calc(var(--i, 0) * 70ms);
 }
 
@@ -219,7 +249,7 @@ button {
 }
 
 .marquee-track {
-  animation: marquee 32s linear infinite;
+  animation: marquee 36s linear infinite;
 }
 
 .marquee:hover .marquee-track {
@@ -260,7 +290,7 @@ button {
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(10px) scale(0.988);
   }
   to {
     opacity: 1;
@@ -269,16 +299,7 @@ button {
 }
 
 .modal-in {
-  animation: modal-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes bar-grow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
+  animation: modal-in 190ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
