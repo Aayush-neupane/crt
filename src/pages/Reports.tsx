@@ -10,6 +10,7 @@ import {
   filterInvoices,
   hourlySales,
   paymentMix,
+  periodCreditNotes,
   periodInvoices,
   salesByDay,
   summarizeInvoices,
@@ -45,7 +46,23 @@ export default function Reports() {
   const now = new Date()
 
   const invoices = periodInvoices(state, period, branch, now)
-  const summary = summarizeInvoices(invoices)
+  const returns = periodCreditNotes(state, period, branch, now)
+  const base = summarizeInvoices(invoices)
+  const returnSubtotal = returns.reduce((x, r) => x + r.subtotal, 0)
+  const returnVat = returns.reduce((x, r) => x + r.vat, 0)
+  const returnTotal = returns.reduce((x, r) => x + r.total, 0)
+  const returnCogs = returns.reduce((x, r) => x + (r.restock ? r.lines.reduce((y, l) => y + l.qty * l.cost, 0) : 0), 0)
+  const netSalesAdj = base.netSales - returnSubtotal
+  const grossProfitAdj = netSalesAdj - (base.cogs - returnCogs)
+  const grossAdj = base.gross - returnTotal
+  const summary = {
+    ...base,
+    gross: grossAdj,
+    vat: base.vat - returnVat,
+    netSales: netSalesAdj,
+    grossProfit: grossProfitAdj,
+    avgTicket: base.count ? grossAdj / base.count : 0,
+  }
   const branchInvoices = filterInvoices(state.invoices, { branch })
   const mix = paymentMix(invoices)
   const tops = topItems(invoices, 6)
@@ -63,7 +80,8 @@ export default function Reports() {
   const branchRows = state.branches.map((b) => {
     const inv = periodInvoices(state, period, b.id, now)
     const sum = summarizeInvoices(inv)
-    return { id: b.id, name: b.name, count: sum.count, gross: sum.gross }
+    const ret = periodCreditNotes(state, period, b.id, now).reduce((x, r) => x + r.total, 0)
+    return { id: b.id, name: b.name, count: sum.count, gross: sum.gross - ret }
   })
   const maxBranch = Math.max(...branchRows.map((b) => b.gross), 1)
 
@@ -85,6 +103,21 @@ export default function Reports() {
         inv.total,
         inv.cbmsSynced ? 'yes' : 'pending',
       ])
+    for (const cn of returns) {
+      rows.push([
+        cn.number,
+        cn.date,
+        branchName(state, cn.branchId),
+        cn.customerName ?? 'Walk-in',
+        'Credit note',
+        'Return',
+        -cn.subtotal,
+        0,
+        -cn.vat,
+        -cn.total,
+        'n/a',
+      ])
+    }
     const csv = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -124,7 +157,7 @@ export default function Reports() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Gross sales" value={npr(summary.gross)} icon={<TrendingUp className="size-4" />} hint={`${summary.count} bills`} tone="brand" />
+        <StatCard label="Gross sales" value={npr(summary.gross)} icon={<TrendingUp className="size-4" />} hint={`${summary.count} bills${returns.length ? ` · net of ${returns.length} return${returns.length === 1 ? '' : 's'}` : ''}`} tone="brand" />
         <StatCard label="Net sales (excl. VAT)" value={npr(summary.netSales)} icon={<Wallet className="size-4" />} hint={`VAT collected ${npr(summary.vat)}`} />
         <StatCard label="Gross profit" value={npr(summary.grossProfit)} icon={<ReceiptText className="size-4" />} hint={`${percentage(summary.grossProfit, summary.netSales)}% margin`} />
         <StatCard label="Average ticket" value={npr(summary.avgTicket)} icon={<Users className="size-4" />} hint={`Discounts ${npr(summary.discounts)}`} />

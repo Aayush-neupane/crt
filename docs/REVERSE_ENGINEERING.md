@@ -1,6 +1,6 @@
 # Reverse Engineering: SajiloRMS & RestroPasa
 
-Both sites sell restaurant management / POS software in Nepal. We inspected their public HTML, JS bundles, CSS tokens and embedded structured data (JSON-LD) to extract product scope, pricing, positioning and UX patterns, then used that context to design **NepalBiz OS** for many business types instead of restaurants only.
+Both sites sell restaurant management / POS software in Nepal. We inspected their public HTML, JS bundles, CSS tokens and embedded structured data (JSON-LD) to extract product scope, pricing, positioning and UX patterns, then used that context to design **Khatalaya** for many business types instead of restaurants only.
 
 ---
 
@@ -87,16 +87,16 @@ Other capabilities named in pricing: POS, order management, basic/completed inve
 - Must-haves: NPR pricing, 13% VAT invoices, IRD/CBMS, eSewa/Khalti/FonePay QR, thermal printers, low-stock alerts, multi-outlet, staff attendance, customer credit (udhaaro), local Nepali support.
 - Restaurants are the wedge, but the same primitives (catalogue, cart, stock, ledger, staff, reports) apply to every Nepali SMB.
 
-### Gaps we extend in NepalBiz OS
-1. **Vertical lock-in:** both are restaurant-only. NepalBiz OS ships industry templates: restaurant & cafe, retail/grocery, pharmacy, salon & spa, gym & fitness, hotel & lodge — each with its own catalogue, workflow, dashboard widgets and seed data.
-2. **Fragmented stack:** competitors cover POS+inventory OR accounting. NepalBiz OS unifies POS, inventory, purchases, accounting/VAT, CRM/udhaaro, staff, reports and multi-branch under one data model and one audit trail.
+### Gaps we extend in Khatalaya
+1. **Vertical lock-in:** both are restaurant-only. Khatalaya ships industry templates: restaurant & cafe, retail/grocery, pharmacy, salon & spa, gym & fitness, hotel & lodge — each with its own catalogue, workflow, dashboard widgets and seed data.
+2. **Fragmented stack:** competitors cover POS+inventory OR accounting. Khatalaya unifies POS, inventory, purchases, accounting/VAT, CRM/udhaaro, staff, reports and multi-branch under one data model and one audit trail.
 3. **Pricing accessibility:** SajiloRMS's NPR 25k–45k upfront + AMC blocks micro-businesses; RestroPasa's NPR 999/mo is restaurant-scoped. We keep transparent NPR subscription tiers that work for any vertical.
 4. **Nepal-first depth:** BS calendar dates alongside AD everywhere, Nepali/English toggle, Devanagari font support, VAT 13% + CBMS sync visibility, offline queue that visibly syncs on reconnect, QR payment demo flow.
 5. **Modern UX:** reference sites rely on static marketing collages. Our live demo is an actual interactive, persistent workspace where every module reads/writes the same data.
 
 ---
 
-## 4. Design direction for NepalBiz OS
+## 4. Design direction for Khatalaya
 - **Brand:** deep forest green `#145C36` + bright lime accent `#B8E62E` on warm paper backgrounds — trustworthy, local, distinct from RestroPasa red and SajiloRMS indigo.
 - **Type:** Sora (display), Inter (body), Noto Sans Devanagari (Nepali) — self-hosted for offline/fast loads.
 - **Marketing:** SajiloRMS's clear step narrative + RestroPasa's product-UI-in-hero and pricing comparison patterns, reframed as "one system, tuned for your business" with an interactive industry explorer.

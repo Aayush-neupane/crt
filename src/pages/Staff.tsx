@@ -263,7 +263,7 @@ export default function Staff() {
                       <div className="flex items-center gap-1.5 text-[11px] text-muted">
                         <Clock className="size-3.5" />
                         {done
-                          ? `${a?.clockIn} – ${a?.clockOut}`
+                          ? `${a?.clockIn} to ${a?.clockOut}`
                           : clockedIn
                             ? `In at ${a?.clockIn}`
                             : a && !a.clockIn
@@ -409,14 +409,14 @@ export default function Staff() {
       {tab === 'payroll' && (
         <div className="mt-4 space-y-4">
           <Card className="p-5">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-col gap-5">
               <div>
                 <h2 className="font-display text-[1.4rem] font-medium text-ink">Payroll run</h2>
-                <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-muted">
+                <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-muted">
                   Nepal FY 2082/83 individual slabs, SSF enrolled: SSF 11% employee and 20% employer on gross, 1% first-band tax waived. Full working days are paid by default; turn on attendance proration to pay only logged clock-in days for the month.
                 </p>
               </div>
-              <div className="flex flex-wrap items-end gap-2.5">
+              <div className="flex flex-wrap items-end gap-3">
                 <Field label="Month">
                   <Input type="month" value={payrollMonth} onChange={(e) => setPayrollMonth(e.target.value || monthKey)} className="h-9 w-[150px] text-xs" />
                 </Field>

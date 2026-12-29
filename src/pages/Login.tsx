@@ -173,7 +173,7 @@ export default function Login() {
         Explore a live demo workspace
       </Button>
       <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
-        Demo creates a private seeded workspace for this browser session — no card, no setup.
+        Demo creates a private seeded workspace for this browser session. No card, no setup.
       </p>
     </AuthShell>
   )

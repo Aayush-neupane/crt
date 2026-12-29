@@ -335,7 +335,7 @@ export default function Admin() {
                               <td className="px-3 py-3 text-ink-soft">{VERTICALS[org.verticalId as VerticalId]?.shortName ?? org.verticalId}</td>
                               <td className="num px-3 py-3 text-ink-soft">{org.members}</td>
                               <td className="num px-3 py-3 text-ink-soft">{org.invoices.toLocaleString('en-IN')}</td>
-                              <td className="num px-3 py-3 text-ink-soft">{org.gmv > 0 ? npr(org.gmv) : '—'}</td>
+                              <td className="num px-3 py-3 text-ink-soft">{org.gmv > 0 ? npr(org.gmv) : '0'}</td>
                               <td className="px-3 py-3 text-muted">{formatDate(org.createdAt)}</td>
                               <td className="px-3 py-3">
                                 <div className="flex flex-wrap gap-1">

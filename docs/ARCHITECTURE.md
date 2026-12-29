@@ -1,4 +1,4 @@
-# NepalBiz OS — Architecture (as built)
+# Khatalaya — Architecture (as built)
 
 This document describes the production-shaped full-stack system implemented in this repository.
 
@@ -13,6 +13,7 @@ This document describes the production-shaped full-stack system implemented in t
 │  /                 Landing (editorial marketing + live demo entry)     │
 │  /login /signup    Auth pages (cookie session)                         │
 │  /start            Onboarding: pick trade, create/reset workspace      │
+│  /admin            Platform admin console (ADMIN_EMAILS)              │
 │  /app/*            Workspace shell (sidebar, branch filter, ⌘K, theme) │
 │    dashboard, pos, operations, catalogue, inventory, accounting,       │
 │    customers, staff, reports, settings                                 │
@@ -34,7 +35,7 @@ This document describes the production-shaped full-stack system implemented in t
 │   static serving: dist/ SPA fallback with HTML5 history fallback       │
 └───────────────────────────────┬────────────────────────────────────────┘
                                 │
-                     data/nepalbiz.db (WAL)
+                     data/khatalaya.db (WAL)
 ```
 
 In dev, `scripts/dev.mjs` runs `tsx watch server/src/index.ts` (port 8787) and Vite (default 5173, or passed `--port`), with Vite proxying `/api` to 8787. In production, `npm run build` emits `dist/` and `server/dist/index.js`; `npm start` serves both API and SPA from one process.
@@ -51,7 +52,9 @@ In dev, `scripts/dev.mjs` runs `tsx watch server/src/index.ts` (port 8787) and V
 - **Rate limiting:** in-process sliding windows — global 600 req/min/IP, auth 40 per 15 min, demo creation 12/hour (10k in tests). Move to Redis for multi-instance.
 - **Headers & limits:** Hono `secureHeaders` (CSP for served SPA, frame denial, etc.), 1 MB JSON body limit, request-id header, generic 500 error handler that logs stack server-side without leaking internals.
 - **Multi-tenancy:** every domain row carries `org_id`; composite primary keys `(org_id, id)` allow seed IDs to repeat safely across tenants; all queries filter by the session's active org. Foreign keys cascade from `organizations`. Demo workspaces are isolated per demo user and purged after `DEMO_RETENTION_HOURS` (24h default).
-- **RBAC:** roles `owner, admin, manager, cashier, accountant, hr, warehouse, auditor`. Matrix in `server/src/auth.ts` (`PERMISSIONS`) gates routes: sales, operations, inventory, purchases, customers, accounting, hr, catalogue, settings, team, reports, export. Team management protects the last owner and self-removal. Frontend mirrors the matrix for navigation and page access.
+- **RBAC:** roles `owner, admin, manager, cashier, accountant, hr, warehouse, auditor`. Matrix in `server/src/auth.ts` (`PERMISSIONS`) gates routes: sales, operations, inventory, purchases, customers, accounting, hr, catalogue, settings, team, reports, export. Team management protects the last owner and self-removal. Frontend mirrors the matrix for navigation and page access. Platform admins (emails in `ADMIN_EMAILS` or `users.is_platform_admin`) can open `/admin`, inspect tenants/users/activity, suspend or reactivate tenants (sessions revoked) and delete demo tenants.
+- **Email & reminders:** `server/src/notify.ts` writes every outbound message to `notifications` and sends email via Resend when `RESEND_API_KEY` is set; without a provider, dev logs the message and exposes reset/invite links in the API response and UI, production leaves it queued.
+- **Password reset & invites:** single-use hashed tokens in `auth_tokens` (30 min reset, 7 day invite). Resetting a password revokes every session; accepting an invite sets the password and signs the member in.
 
 ---
 
@@ -71,6 +74,11 @@ Migrations run automatically at boot (`server/src/schema.ts`, tracked in `schema
 - `expenses`, `payments` (khata), `stock_movements`, `held_orders`
 - `dining_tables`, `rooms`, `bookings` (appointment/stay/class)
 - `audit_logs`, `payment_intents` (reference, provider payload, status, invoice link)
+- `auth_tokens` (single-use password reset and team invite tokens, hashed) and `notifications` (email/SMS/WhatsApp outbox)
+- `leave_requests` (staff leave workflow) and `payslips` (one statutory payroll estimate per staff/month)
+- `credit_notes` + `credit_note_lines` (partial/full sales returns with stock restock and VAT reversal)
+- `invoices.tenders` (split payments across cash, cards, wallets, FonePay intents and udhaaro)
+- `users.is_platform_admin`, `organizations.suspended_at` (platform admin console and tenant suspension)
 - `schema_migrations`
 
 All money is rounded to 2 decimals; stock/recipe quantities to 3.
@@ -97,7 +105,7 @@ All money is rounded to 2 decimals; stock/recipe quantities to 3.
 ## 5. Offline & sync
 
 - **Offline toggle** (top bar) or browser `offline` event enters local mode; cash and credit sales are validated locally with the shared pure rules and appended to `WorkspaceState` as pending invoices.
-- Each queued sale is persisted in `localStorage` (`nepalbiz-queue-v2`) with a UUID `clientUuid` and minimal server payload; a cached snapshot (`nepalbiz-cache-v2`) allows reload while the API is unreachable.
+- Each queued sale is persisted in `localStorage` (`khatalaya-queue-v1`) with a UUID `clientUuid` and minimal server payload; a cached snapshot (`khatalaya-cache-v1`) allows reload while the API is unreachable.
 - Going online (or `online` event) calls `POST /sales/sync`; the server processes each sale transactionally and skips duplicates by unique `(org_id, client_uuid)`. Successful items leave the queue, failures remain with a toast; the canonical snapshot replaces local state.
 - Digital payments are blocked offline; FonePay requires a server intent so it cannot settle offline.
 
