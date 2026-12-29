@@ -169,7 +169,7 @@ GET  /api/v1/health
 This is a complete single-node production application, not a multi-region SaaS platform. Before handling real money and live IRD filings:
 - FonePay/eSewa/Khalti provider-specific signature adapters and credentials must replace the generic HMAC webhook + demo intent settlement (`DEMO_PAYMENTS=false` disables simulation). Card/eSewa/Khalti are recorded as counter settlements.
 - CBMS `http` mode posts the invoice batch to a configured endpoint; map it to the exact IRD CBMS contract with your registered credentials.
-- Reminder actions and email invites are recorded in the app; wire an SMS/WhatsApp/email provider.
+- Reminder actions are recorded in the app; team members are added with a temporary password. Wire an SMS/WhatsApp/email provider for live reminders, invite emails and self-service password reset.
 - Payroll is an indicative preview, not a statutory SSF/income-tax calculation.
 - SQLite runs on one node; use Postgres and object storage before horizontal scaling. Rate limiting is in-process.
 - Thermal print uses the browser print dialog (80mm receipt CSS); hardware ESC/POS drivers, barcode scanners and weighing scales are not bundled.
