@@ -115,7 +115,7 @@ export default function Dashboard() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label={t('dashboard.sales')}
           value={npr(summary.gross)}
@@ -147,8 +147,8 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="min-w-0 space-y-4 xl:col-span-2">
           <Card className="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -224,7 +224,7 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <VerticalToday state={state} vertical={vertical} />
 
           <Card className="p-5">

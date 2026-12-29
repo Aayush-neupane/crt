@@ -287,8 +287,8 @@ export default function Inventory() {
         )}
       </Card>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-        <Card className="overflow-hidden">
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <Card className="min-w-0 overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
               <History className="size-4 text-brand" />
@@ -326,7 +326,7 @@ export default function Inventory() {
           </div>
         </Card>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <Card className="overflow-hidden">
             <div className="border-b border-line px-4 py-3.5">
               <h2 className="font-display text-sm font-semibold text-ink">Suppliers &amp; payables</h2>

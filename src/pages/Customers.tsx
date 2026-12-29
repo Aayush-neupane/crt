@@ -354,7 +354,7 @@ export default function Customers() {
               {selected.creditBalance > 0 && (
                 <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_130px_auto] sm:items-end">
                   <Field label="Payment amount (NPR)">
-                    <Input type="number" min={0} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder={String(selected.creditBalance)} />
+                    <Input type="number" min={0} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder={String(Math.round(selected.creditBalance))} />
                   </Field>
                   <Field label="Method">
                     <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'fonepay' | 'bank')}>

@@ -194,7 +194,7 @@ export default function PosPage() {
   const ActiveMethodIcon = activeMethod
 
   return (
-    <div>
+    <div className="pb-16 xl:pb-0">
       <PageHeader
         eyebrow={`${vertical.name} · ${billingBranch?.name ?? ''}`}
         title={t('pos.title')}
@@ -339,11 +339,14 @@ export default function PosPage() {
         </div>
 
         {/* Order panel */}
-        <Card className="flex flex-col overflow-hidden xl:sticky xl:top-[84px] xl:max-h-[calc(100vh-104px)]">
+        <Card id="pos-order" className="flex scroll-mt-20 flex-col overflow-hidden xl:sticky xl:top-[84px] xl:max-h-[calc(100vh-104px)]">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3.5">
             <div>
               <div className="font-display text-sm font-semibold text-ink">{vertical.posTitle}</div>
-              <div className="text-[11px] text-muted">{lines.length} line{lines.length === 1 ? '' : 's'} · {lines.reduce((s, l) => s + l.qty, 0)} items</div>
+              <div className="text-[11px] text-muted">
+                {lines.length} line{lines.length === 1 ? '' : 's'} · {lines.reduce((s, l) => s + l.qty, 0)} item
+                {lines.reduce((s, l) => s + l.qty, 0) === 1 ? '' : 's'}
+              </div>
             </div>
             {lines.length > 0 && (
               <button
@@ -575,7 +578,7 @@ export default function PosPage() {
                   <ActiveMethodIcon className="size-4" />
                   {paymentMethod === 'fonepay' ? 'Show QR' : 'Charge'}
                 </span>
-                <span className="num font-semibold">{npr(totals.total)}</span>
+                <span className="num font-semibold">{npr(totals.total, true)}</span>
               </Button>
             </div>
             {state.offline && (
@@ -631,6 +634,21 @@ export default function PosPage() {
       </Modal>
 
       <ReceiptModal invoice={receipt} onClose={() => setReceipt(null)} />
+
+      {lines.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl xl:hidden">
+          <Button
+            className="w-full justify-between"
+            onClick={() => document.getElementById('pos-order')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            <span>
+              View order · {lines.reduce((s, l) => s + l.qty, 0)} item
+              {lines.reduce((s, l) => s + l.qty, 0) === 1 ? '' : 's'}
+            </span>
+            <span className="num">{npr(totals.total, true)}</span>
+          </Button>
+        </div>
+      )}
     </div>
   )
 }
