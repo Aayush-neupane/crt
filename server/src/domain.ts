@@ -1,0 +1,1035 @@
+import { calcTotals, round2 } from '../../src/lib/calc'
+import type { CartLine } from '../../src/lib/calc'
+import { bsYear } from '../../src/lib/format'
+import type { PaymentMethod } from '../../src/lib/types'
+import type { AuthContext, Role } from './auth'
+import { get, run, transaction, type Db } from './db'
+import { badRequest, conflict, forbidden, notFound, AppError } from './http'
+import type { Config } from './config'
+import {
+  kathmanduDate,
+  kathmanduTime,
+  newId,
+  nowIso,
+  optionalText,
+  parseJson,
+  round3,
+  safeNumber,
+} from './utils'
+
+type Row = Record<string, any>
+type OrgAuth = AuthContext & { orgId: string; role: Role }
+
+export function audit(db: Db, auth: Pick<AuthContext, 'userId' | 'name' | 'orgId'>, action: string, entity: string, meta?: unknown) {
+  if (!auth.orgId) return
+  run(
+    db,
+    'INSERT INTO audit_logs (org_id, id, at, user_id, user_name, action, entity, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    auth.orgId,
+    newId('aud'),
+    nowIso(),
+    auth.userId,
+    auth.name,
+    action,
+    entity,
+    meta === undefined ? null : JSON.stringify(meta),
+  )
+}
+
+export function getSettings(db: Db, orgId: string) {
+  const row = get<Row>(db, 'SELECT * FROM settings WHERE org_id = ?', orgId)
+  if (!row) throw notFound('Workspace settings not found.')
+  return row
+}
+
+export function getOrg(db: Db, orgId: string) {
+  const row = get<Row>(db, 'SELECT * FROM organizations WHERE id = ?', orgId)
+  if (!row) throw notFound('Workspace not found.')
+  return row
+}
+
+function resolveBranch(db: Db, orgId: string, branchId?: string) {
+  if (branchId) {
+    const found = get<Row>(db, 'SELECT id FROM branches WHERE org_id = ? AND id = ?', orgId, branchId)
+    if (found) return found.id as string
+  }
+  const main = get<Row>(db, 'SELECT id FROM branches WHERE org_id = ? ORDER BY is_main DESC, rowid LIMIT 1', orgId)
+  if (!main) throw notFound('No branch found.')
+  return main.id as string
+}
+
+/* ---------------------------------- Sales ---------------------------------- */
+
+export interface SaleLineInput {
+  itemId: string
+  qty: number
+}
+
+export interface SaleInput {
+  clientUuid?: string
+  lines: SaleLineInput[]
+  discount: number
+  discountType: 'percent' | 'amount'
+  paymentMethod: PaymentMethod
+  customerId?: string
+  orderType?: string
+  tableId?: string
+  note?: string
+  branchId?: string
+  staffName?: string
+  paymentRef?: string
+}
+
+export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
+  const orgId = auth.orgId
+  return transaction(db, () => {
+    if (input.clientUuid) {
+      const existing = get<Row>(db, 'SELECT id FROM invoices WHERE org_id = ? AND client_uuid = ?', orgId, input.clientUuid)
+      if (existing) return { invoiceId: existing.id as string, replayed: true }
+    }
+    if (input.lines.length === 0) throw badRequest('Add at least one item to the bill.')
+    const settings = getSettings(db, orgId)
+    const methods = parseJson<Record<string, boolean>>(settings.payment_methods, {})
+    if (!methods[input.paymentMethod]) throw badRequest('That payment method is turned off in Settings.')
+
+    const org = getOrg(db, orgId)
+    const lines: CartLine[] = []
+    for (const line of input.lines) {
+      if (!Number.isFinite(line.qty) || line.qty <= 0) throw badRequest('Quantity must be greater than zero.')
+      const item = get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', orgId, line.itemId)
+      if (!item) throw badRequest(`Item not found: ${line.itemId}`)
+      lines.push({
+        itemId: item.id,
+        name: item.name,
+        qty: line.qty,
+        price: Number(item.price),
+        cost: Number(item.cost),
+        station: item.station ?? undefined,
+      })
+    }
+
+    const totals = calcTotals(lines, Number(settings.vat_rate), input.discount, input.discountType)
+    let customer: Row | undefined
+    if (input.customerId) {
+      customer = get<Row>(db, 'SELECT * FROM customers WHERE org_id = ? AND id = ?', orgId, input.customerId)
+      if (!customer) throw badRequest('Customer not found.')
+    }
+    if (input.paymentMethod === 'credit') {
+      if (!customer) throw badRequest('Choose a customer to record an udhaaro (credit) sale.')
+      if (Number(customer.credit_balance) + totals.total > Number(customer.credit_limit) + 0.001) {
+        const available = Math.max(0, Number(customer.credit_limit) - Number(customer.credit_balance))
+        throw badRequest(`Credit limit exceeded for ${customer.name}. Available: NPR ${available.toLocaleString('en-IN')}`, 'CREDIT_LIMIT')
+      }
+    }
+
+    if (input.paymentMethod === 'fonepay') {
+      if (!input.paymentRef) throw badRequest('FonePay sales require a settled payment intent.', 'PAYMENT_REQUIRED')
+      const intent = get<Row>(db, 'SELECT * FROM payment_intents WHERE org_id = ? AND id = ?', orgId, input.paymentRef)
+      if (!intent || intent.status !== 'paid' || intent.method !== 'fonepay') {
+        throw badRequest('Payment intent has not been settled.', 'PAYMENT_NOT_SETTLED')
+      }
+      if (Math.abs(Number(intent.amount) - totals.total) > 0.01) {
+        throw badRequest('Payment amount does not match the bill total.', 'PAYMENT_MISMATCH')
+      }
+    }
+
+    const now = new Date()
+    const nowDateTime = now.toISOString()
+    const branchId = resolveBranch(db, orgId, input.branchId)
+    const seq = Number(settings.invoice_seq) + 1
+    const number = `${settings.invoice_prefix}-${bsYear(now)}-${String(seq).padStart(4, '0')}`
+    const invoiceId = newId('inv')
+    const status = input.paymentMethod === 'credit' ? 'credit' : 'paid'
+    const kdsStatus = org.vertical_id === 'restaurant' ? 'new' : null
+
+    run(
+      db,
+      `INSERT INTO invoices (org_id, id, branch_id, number, client_uuid, date, customer_id, customer_name,
+         subtotal, discount, vat, total, payment_method, status, cbms_synced, pending_sync,
+         order_type, table_id, kds_status, staff_name, note, payment_ref, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?)`,
+      orgId,
+      invoiceId,
+      branchId,
+      number,
+      input.clientUuid ?? null,
+      nowDateTime,
+      customer?.id ?? null,
+      customer?.name ?? null,
+      totals.subtotal,
+      totals.discount,
+      totals.vat,
+      totals.total,
+      input.paymentMethod,
+      status,
+      input.orderType ?? null,
+      input.tableId ?? null,
+      kdsStatus,
+      input.staffName ?? auth.name,
+      input.note ?? null,
+      input.paymentRef ?? null,
+      nowDateTime,
+    )
+    lines.forEach((line, index) => {
+      run(
+        db,
+        'INSERT INTO invoice_lines (org_id, invoice_id, line_no, item_id, name, qty, price, cost, station) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        orgId,
+        invoiceId,
+        index + 1,
+        line.itemId,
+        line.name,
+        line.qty,
+        line.price,
+        line.cost,
+        line.station ?? null,
+      )
+    })
+    run(db, 'UPDATE settings SET invoice_seq = ?, updated_at = ? WHERE org_id = ?', seq, nowDateTime, orgId)
+
+    // Deduct stock and append movements
+    for (const line of lines) {
+      const item = get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', orgId, line.itemId)
+      if (!item) continue
+      const recipe = item.recipe ? parseJson<{ inventoryId: string; qty: number }[]>(item.recipe, []) : []
+      if (recipe.length > 0) {
+        for (const part of recipe) {
+          const ing = get<Row>(db, 'SELECT * FROM inventory_items WHERE org_id = ? AND id = ?', orgId, part.inventoryId)
+          if (!ing) continue
+          const delta = round3(part.qty * line.qty)
+          run(
+            db,
+            'UPDATE inventory_items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?',
+            round3(Number(ing.stock) - delta),
+            nowDateTime,
+            orgId,
+            ing.id,
+          )
+          run(
+            db,
+            'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            orgId,
+            newId('mov'),
+            nowDateTime,
+            ing.id,
+            ing.name,
+            'inventory',
+            'sale',
+            -delta,
+            number,
+          )
+        }
+      } else if (item.track_stock) {
+        run(
+          db,
+          'UPDATE items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?',
+          round3(Number(item.stock ?? 0) - line.qty),
+          nowDateTime,
+          orgId,
+          item.id,
+        )
+        run(
+          db,
+          'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          orgId,
+          newId('mov'),
+          nowDateTime,
+          item.id,
+          item.name,
+          'item',
+          'sale',
+          -line.qty,
+          number,
+        )
+      }
+    }
+
+    if (customer) {
+      const points = Number(customer.points) + Math.floor(totals.total / 100)
+      const credit = input.paymentMethod === 'credit'
+        ? round2(Number(customer.credit_balance) + totals.total)
+        : Number(customer.credit_balance)
+      run(db, 'UPDATE customers SET points = ?, credit_balance = ? WHERE org_id = ? AND id = ?', points, credit, orgId, customer.id)
+    }
+
+    if (input.tableId) {
+      run(db, 'UPDATE dining_tables SET status = ? WHERE org_id = ? AND id = ?', 'free', orgId, input.tableId)
+    }
+
+    if (input.paymentRef && input.paymentMethod === 'fonepay') {
+      run(db, 'UPDATE payment_intents SET invoice_id = ? WHERE org_id = ? AND id = ?', invoiceId, orgId, input.paymentRef)
+    }
+
+    audit(db, auth, `Created invoice ${number}`, 'Sale', { invoiceId, total: totals.total })
+    return { invoiceId, replayed: false }
+  })
+}
+
+export function updateKdsStatus(db: Db, auth: OrgAuth, invoiceId: string, status: 'new' | 'preparing' | 'ready' | 'served') {
+  const inv = get<Row>(db, 'SELECT id, number, kds_status FROM invoices WHERE org_id = ? AND id = ?', auth.orgId, invoiceId)
+  if (!inv) throw notFound('Invoice not found.')
+  run(db, 'UPDATE invoices SET kds_status = ? WHERE org_id = ? AND id = ?', status, auth.orgId, invoiceId)
+  audit(db, auth, `KDS ${inv.number} → ${status}`, 'Kitchen')
+}
+
+/* -------------------------------- Payments -------------------------------- */
+
+export function createPaymentIntent(
+  db: Db,
+  config: Config,
+  auth: OrgAuth,
+  input: { amount: number; method: 'fonepay' | 'esewa' | 'khalti'; branchId?: string },
+) {
+  const org = getOrg(db, auth.orgId)
+  const id = newId('pi')
+  const reference = `NB${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+  const payload = {
+    qr: `NEPALBIZ|${input.method.toUpperCase()}|${org.name}|${input.amount.toFixed(2)}|${reference}`,
+    expiresAt: new Date(Date.now() + 15 * 60000).toISOString(),
+  }
+  run(
+    db,
+    `INSERT INTO payment_intents (org_id, id, branch_id, amount, method, reference, status, provider_payload, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+    auth.orgId,
+    id,
+    input.branchId ? resolveBranch(db, auth.orgId, input.branchId) : null,
+    round2(input.amount),
+    input.method,
+    reference,
+    JSON.stringify(payload),
+    nowIso(),
+  )
+  return { id, reference, amount: round2(input.amount), method: input.method, status: 'pending', ...payload }
+}
+
+export function settlePaymentIntent(db: Db, config: Config, auth: OrgAuth, intentId: string) {
+  if (!config.demoPayments) throw forbidden('Simulated settlement is disabled.', 'DEMO_PAYMENTS_DISABLED')
+  const intent = get<Row>(db, 'SELECT * FROM payment_intents WHERE org_id = ? AND id = ?', auth.orgId, intentId)
+  if (!intent) throw notFound('Payment intent not found.')
+  if (intent.status === 'paid') return intent
+  if (intent.status !== 'pending') throw conflict('Payment intent is no longer pending.')
+  const now = nowIso()
+  run(db, "UPDATE payment_intents SET status = 'paid', settled_at = ? WHERE org_id = ? AND id = ?", now, auth.orgId, intentId)
+  audit(db, auth, `Payment settled (${intent.method}) ${intent.reference}`, 'Payment')
+  const updated = get<Row>(db, 'SELECT * FROM payment_intents WHERE org_id = ? AND id = ?', auth.orgId, intentId)
+  if (!updated) throw notFound('Payment intent not found.')
+  return updated
+}
+
+export function settlePaymentByReference(db: Db, provider: string, reference: string, amount: number) {
+  const intent = get<Row>(db, 'SELECT * FROM payment_intents WHERE reference = ?', reference)
+  if (!intent) throw notFound('Payment intent not found.')
+  if (intent.method !== provider) throw badRequest('Provider mismatch.')
+  if (Math.abs(Number(intent.amount) - amount) > 0.01) throw badRequest('Amount mismatch.')
+  if (intent.status === 'paid') return intent
+  run(db, "UPDATE payment_intents SET status = 'paid', settled_at = ? WHERE org_id = ? AND id = ?", nowIso(), intent.org_id, intent.id)
+  return intent
+}
+
+/* -------------------------------- Inventory -------------------------------- */
+
+export function adjustStock(
+  db: Db,
+  auth: OrgAuth,
+  refId: string,
+  input: { delta: number; type: 'adjustment' | 'waste'; note?: string },
+) {
+  if (!Number.isFinite(input.delta) || input.delta === 0) throw badRequest('Enter a non-zero stock adjustment.')
+  return transaction(db, () => {
+    const now = nowIso()
+    const inv = get<Row>(db, 'SELECT * FROM inventory_items WHERE org_id = ? AND id = ?', auth.orgId, refId)
+    const itm = inv ? undefined : get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', auth.orgId, refId)
+    if (!inv && !itm) throw notFound('Stock item not found.')
+    if (itm && !itm.track_stock) throw badRequest('That item is not stock-tracked.')
+    const current = inv ? Number(inv.stock) : Number(itm?.stock ?? 0)
+    if (input.type === 'waste' && current + input.delta < 0) throw badRequest('Waste quantity cannot exceed available stock.')
+    const nextStock = round3(current + input.delta)
+    if (inv) {
+      run(db, 'UPDATE inventory_items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?', nextStock, now, auth.orgId, refId)
+    } else if (itm) {
+      run(db, 'UPDATE items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?', nextStock, now, auth.orgId, refId)
+    }
+    const name = inv?.name ?? itm?.name ?? 'Item'
+    run(
+      db,
+      'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      auth.orgId,
+      newId('mov'),
+      now,
+      refId,
+      name,
+      inv ? 'inventory' : 'item',
+      input.type,
+      input.delta,
+      optionalText(input.note),
+    )
+    audit(db, auth, `${input.type === 'waste' ? 'Logged wastage' : 'Adjusted stock'} for ${name}`, 'Inventory')
+  })
+}
+
+export interface PurchaseInput {
+  supplierId: string
+  lines: { refId: string; qty: number; cost: number }[]
+  paymentStatus: 'paid' | 'credit'
+  branchId?: string
+}
+
+export function receivePurchase(db: Db, auth: OrgAuth, input: PurchaseInput) {
+  if (input.lines.length === 0) throw badRequest('Add at least one line to the purchase.')
+  return transaction(db, () => {
+    const supplier = get<Row>(db, 'SELECT * FROM suppliers WHERE org_id = ? AND id = ?', auth.orgId, input.supplierId)
+    if (!supplier) throw badRequest('Choose a supplier.')
+    const settings = getSettings(db, auth.orgId)
+    const now = new Date()
+    const nowDateTime = now.toISOString()
+    const branchId = resolveBranch(db, auth.orgId, input.branchId)
+
+    const preparedLines = input.lines.map((line) => {
+      if (!(line.qty > 0) || !(line.cost >= 0)) throw badRequest('Quantity and cost must be valid.')
+      const inv = get<Row>(db, 'SELECT * FROM inventory_items WHERE org_id = ? AND id = ?', auth.orgId, line.refId)
+      const itm = inv ? undefined : get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', auth.orgId, line.refId)
+      if (!inv && !itm) throw badRequest('Purchase item not found.')
+      return {
+        refId: line.refId,
+        name: (inv?.name ?? itm?.name ?? 'Item') as string,
+        qty: line.qty,
+        cost: line.cost,
+        kind: inv ? ('inventory' as const) : ('item' as const),
+        currentStock: Number(inv?.stock ?? itm?.stock ?? 0),
+      }
+    })
+
+    const subtotal = round2(preparedLines.reduce((s, l) => s + l.qty * l.cost, 0))
+    const vat = round2(subtotal * Number(settings.vat_rate))
+    const total = round2(subtotal + vat)
+    const seq = Number(settings.purchase_seq) + 1
+    const number = `PO-${bsYear(now)}-${String(seq).padStart(4, '0')}`
+    const purchaseId = newId('pur')
+
+    run(
+      db,
+      `INSERT INTO purchases (org_id, id, branch_id, number, date, supplier_id, supplier_name, subtotal, vat, total, payment_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      auth.orgId,
+      purchaseId,
+      branchId,
+      number,
+      nowDateTime,
+      supplier.id,
+      supplier.name,
+      subtotal,
+      vat,
+      total,
+      input.paymentStatus,
+    )
+
+    preparedLines.forEach((line, index) => {
+      if (line.kind === 'inventory') {
+        run(
+          db,
+          'UPDATE inventory_items SET stock = ?, cost = ?, updated_at = ? WHERE org_id = ? AND id = ?',
+          round3(line.currentStock + line.qty),
+          line.cost,
+          nowDateTime,
+          auth.orgId,
+          line.refId,
+        )
+      } else {
+        run(
+          db,
+          'UPDATE items SET stock = ?, cost = ?, updated_at = ? WHERE org_id = ? AND id = ?',
+          round3(line.currentStock + line.qty),
+          line.cost,
+          nowDateTime,
+          auth.orgId,
+          line.refId,
+        )
+      }
+      run(
+        db,
+        'INSERT INTO purchase_lines (org_id, purchase_id, line_no, ref_id, name, qty, cost) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        auth.orgId,
+        purchaseId,
+        index + 1,
+        line.refId,
+        line.name,
+        line.qty,
+        line.cost,
+      )
+      run(
+        db,
+        'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        auth.orgId,
+        newId('mov'),
+        nowDateTime,
+        line.refId,
+        line.name,
+        line.kind,
+        'purchase',
+        line.qty,
+        number,
+      )
+    })
+
+    run(db, 'UPDATE settings SET purchase_seq = ?, updated_at = ? WHERE org_id = ?', seq, nowDateTime, auth.orgId)
+    if (input.paymentStatus === 'credit') {
+      run(
+        db,
+        'UPDATE suppliers SET balance = ? WHERE org_id = ? AND id = ?',
+        round2(Number(supplier.balance) + total),
+        auth.orgId,
+        supplier.id,
+      )
+    }
+    audit(db, auth, `Received purchase ${number}`, 'Purchase', { purchaseId, total })
+    return { purchaseId, number }
+  })
+}
+
+export function paySupplier(db: Db, auth: OrgAuth, supplierId: string, input: { amount: number; method: 'cash' | 'bank' | 'fonepay' }) {
+  if (!(input.amount > 0)) throw badRequest('Payment amount must be greater than zero.')
+  return transaction(db, () => {
+    const supplier = get<Row>(db, 'SELECT * FROM suppliers WHERE org_id = ? AND id = ?', auth.orgId, supplierId)
+    if (!supplier) throw notFound('Supplier not found.')
+    if (input.amount > Number(supplier.balance) + 0.01) throw badRequest('Payment cannot exceed the payable balance.')
+    run(
+      db,
+      'UPDATE suppliers SET balance = ? WHERE org_id = ? AND id = ?',
+      Math.max(0, round2(Number(supplier.balance) - input.amount)),
+      auth.orgId,
+      supplierId,
+    )
+    audit(db, auth, `Paid supplier ${supplier.name} NPR ${input.amount.toLocaleString('en-IN')}`, 'Supplier')
+  })
+}
+
+/* -------------------------------- Catalogue -------------------------------- */
+
+export interface ItemInput {
+  name: string
+  category: string
+  kind: 'product' | 'dish' | 'service' | 'medicine' | 'membership'
+  price: number
+  cost: number
+  sku?: string
+  barcode?: string
+  unit?: string
+  trackStock?: boolean
+  stock?: number
+  reorderLevel?: number
+  expiryDate?: string
+  batch?: string
+  supplierId?: string
+  prescriptionRequired?: boolean
+  durationMin?: number
+  station?: string
+  recipe?: { inventoryId: string; qty: number }[]
+  description?: string
+  active?: boolean
+}
+
+export function createItem(db: Db, auth: OrgAuth, input: ItemInput) {
+  const id = newId('itm')
+  const now = nowIso()
+  run(
+    db,
+    `INSERT INTO items (org_id, id, name, category, kind, price, cost, sku, barcode, unit, track_stock, stock, reorder_level,
+       expiry_date, batch, supplier_id, prescription_required, duration_min, station, recipe, description, active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    auth.orgId,
+    id,
+    input.name.trim(),
+    input.category.trim(),
+    input.kind,
+    round2(input.price),
+    round2(input.cost),
+    optionalText(input.sku),
+    optionalText(input.barcode),
+    optionalText(input.unit),
+    input.trackStock ? 1 : 0,
+    input.trackStock ? (input.stock ?? 0) : null,
+    input.trackStock ? (input.reorderLevel ?? 0) : null,
+    optionalText(input.expiryDate),
+    optionalText(input.batch),
+    optionalText(input.supplierId),
+    input.prescriptionRequired ? 1 : 0,
+    input.durationMin ?? null,
+    optionalText(input.station),
+    input.recipe && input.recipe.length > 0 ? JSON.stringify(input.recipe) : null,
+    optionalText(input.description),
+    input.active === false ? 0 : 1,
+    now,
+    now,
+  )
+  audit(db, auth, `Added catalogue item ${input.name}`, 'Catalogue', { itemId: id })
+  return { itemId: id }
+}
+
+export function updateItem(db: Db, auth: OrgAuth, itemId: string, input: Partial<ItemInput>) {
+  const existing = get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', auth.orgId, itemId)
+  if (!existing) throw notFound('Catalogue item not found.')
+  const merged: ItemInput = {
+    name: input.name ?? existing.name,
+    category: input.category ?? existing.category,
+    kind: (input.kind ?? existing.kind) as ItemInput['kind'],
+    price: input.price ?? Number(existing.price),
+    cost: input.cost ?? Number(existing.cost),
+    sku: input.sku ?? existing.sku ?? undefined,
+    barcode: input.barcode ?? existing.barcode ?? undefined,
+    unit: input.unit ?? existing.unit ?? undefined,
+    trackStock: input.trackStock ?? Boolean(existing.track_stock),
+    stock: input.stock ?? (existing.stock ?? undefined),
+    reorderLevel: input.reorderLevel ?? (existing.reorder_level ?? undefined),
+    expiryDate: input.expiryDate ?? existing.expiry_date ?? undefined,
+    batch: input.batch ?? existing.batch ?? undefined,
+    supplierId: input.supplierId ?? existing.supplier_id ?? undefined,
+    prescriptionRequired: input.prescriptionRequired ?? Boolean(existing.prescription_required),
+    durationMin: input.durationMin ?? (existing.duration_min ?? undefined),
+    station: input.station ?? existing.station ?? undefined,
+    recipe: input.recipe ?? (existing.recipe ? parseJson(existing.recipe, []) : undefined),
+    description: input.description ?? existing.description ?? undefined,
+    active: input.active ?? Boolean(existing.active),
+  }
+  if (!merged.name.trim()) throw badRequest('Item name is required.')
+  const now = nowIso()
+  run(
+    db,
+    `UPDATE items SET name = ?, category = ?, kind = ?, price = ?, cost = ?, sku = ?, barcode = ?, unit = ?,
+       track_stock = ?, stock = ?, reorder_level = ?, expiry_date = ?, batch = ?, supplier_id = ?,
+       prescription_required = ?, duration_min = ?, station = ?, recipe = ?, description = ?, active = ?, updated_at = ?
+     WHERE org_id = ? AND id = ?`,
+    merged.name.trim(),
+    merged.category.trim(),
+    merged.kind,
+    round2(merged.price),
+    round2(merged.cost),
+    optionalText(merged.sku),
+    optionalText(merged.barcode),
+    optionalText(merged.unit),
+    merged.trackStock ? 1 : 0,
+    merged.trackStock ? (merged.stock ?? 0) : null,
+    merged.trackStock ? (merged.reorderLevel ?? 0) : null,
+    optionalText(merged.expiryDate),
+    optionalText(merged.batch),
+    optionalText(merged.supplierId),
+    merged.prescriptionRequired ? 1 : 0,
+    merged.durationMin ?? null,
+    optionalText(merged.station),
+    merged.recipe && merged.recipe.length > 0 ? JSON.stringify(merged.recipe) : null,
+    optionalText(merged.description),
+    merged.active ? 1 : 0,
+    now,
+    auth.orgId,
+    itemId,
+  )
+  audit(db, auth, `Updated catalogue item ${merged.name}`, 'Catalogue', { itemId })
+}
+
+export function deleteItem(db: Db, auth: OrgAuth, itemId: string) {
+  const existing = get<Row>(db, 'SELECT name FROM items WHERE org_id = ? AND id = ?', auth.orgId, itemId)
+  if (!existing) throw notFound('Catalogue item not found.')
+  run(db, 'UPDATE items SET active = 0, updated_at = ? WHERE org_id = ? AND id = ?', nowIso(), auth.orgId, itemId)
+  audit(db, auth, `Archived catalogue item ${existing.name}`, 'Catalogue', { itemId })
+}
+
+/* -------------------------------- Customers -------------------------------- */
+
+export function addCustomer(
+  db: Db,
+  auth: OrgAuth,
+  input: { name: string; phone: string; email?: string; address?: string; creditLimit?: number; tags?: string[] },
+) {
+  if (!input.name.trim()) throw badRequest('Customer name is required.')
+  if (!input.phone.trim()) throw badRequest('Phone number is required.')
+  const id = newId('cus')
+  run(
+    db,
+    `INSERT INTO customers (org_id, id, name, phone, email, address, points, credit_balance, credit_limit, joined_at, tags)
+     VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`,
+    auth.orgId,
+    id,
+    input.name.trim(),
+    input.phone.trim(),
+    optionalText(input.email),
+    optionalText(input.address),
+    input.creditLimit !== undefined && input.creditLimit >= 0 ? input.creditLimit : 5000,
+    nowIso(),
+    JSON.stringify(input.tags?.length ? input.tags : ['New']),
+  )
+  audit(db, auth, `Added customer ${input.name.trim()}`, 'Customer', { customerId: id })
+  return { customerId: id }
+}
+
+export function recordCreditPayment(db: Db, auth: OrgAuth, customerId: string, input: { amount: number; method: 'cash' | 'fonepay' | 'bank' }) {
+  if (!(input.amount > 0)) throw badRequest('Payment amount must be greater than zero.')
+  return transaction(db, () => {
+    const customer = get<Row>(db, 'SELECT * FROM customers WHERE org_id = ? AND id = ?', auth.orgId, customerId)
+    if (!customer) throw notFound('Customer not found.')
+    if (input.amount > Number(customer.credit_balance) + 0.01) throw badRequest('Payment cannot exceed the outstanding balance.')
+    run(
+      db,
+      'UPDATE customers SET credit_balance = ? WHERE org_id = ? AND id = ?',
+      Math.max(0, round2(Number(customer.credit_balance) - input.amount)),
+      auth.orgId,
+      customerId,
+    )
+    run(
+      db,
+      'INSERT INTO payments (org_id, id, customer_id, amount, date, method) VALUES (?, ?, ?, ?, ?, ?)',
+      auth.orgId,
+      newId('pay'),
+      customerId,
+      round2(input.amount),
+      nowIso(),
+      input.method,
+    )
+    audit(db, auth, `Received NPR ${input.amount.toLocaleString('en-IN')} from ${customer.name}`, 'Khata')
+  })
+}
+
+export function sendReminder(db: Db, auth: OrgAuth, customerId: string) {
+  const customer = get<Row>(db, 'SELECT name FROM customers WHERE org_id = ? AND id = ?', auth.orgId, customerId)
+  if (!customer) throw notFound('Customer not found.')
+  run(db, 'UPDATE customers SET last_reminder_at = ? WHERE org_id = ? AND id = ?', nowIso(), auth.orgId, customerId)
+  audit(db, auth, `Sent credit reminder to ${customer.name}`, 'Khata')
+}
+
+export function renewMembership(db: Db, auth: OrgAuth, customerId: string, days = 30) {
+  const customer = get<Row>(db, 'SELECT name, membership FROM customers WHERE org_id = ? AND id = ?', auth.orgId, customerId)
+  if (!customer) throw notFound('Customer not found.')
+  if (!customer.membership) throw badRequest('Customer does not have a membership.')
+  const membership = parseJson<{ plan: string; expiresAt: string; status: string }>(customer.membership, {
+    plan: 'Membership',
+    expiresAt: kathmanduDate(),
+    status: 'active',
+  })
+  const today = new Date(`${kathmanduDate()}T00:00:00+05:45`)
+  const current = new Date(`${membership.expiresAt}T00:00:00+05:45`)
+  const base = current.getTime() > today.getTime() ? current : today
+  base.setDate(base.getDate() + days)
+  const expiresAt = kathmanduDate(base)
+  run(
+    db,
+    'UPDATE customers SET membership = ? WHERE org_id = ? AND id = ?',
+    JSON.stringify({ ...membership, expiresAt, status: days > 30 ? 'active' : days >= 15 ? 'active' : 'expiring' }),
+    auth.orgId,
+    customerId,
+  )
+  audit(db, auth, `Renewed membership for ${customer.name}`, 'Membership')
+  return { expiresAt }
+}
+
+/* ---------------------------------- Staff ---------------------------------- */
+
+export function addStaff(
+  db: Db,
+  auth: OrgAuth,
+  input: { name: string; role: string; phone: string; salary: number; shift: 'Morning' | 'Evening' | 'Full day'; branchId?: string },
+) {
+  if (!input.name.trim() || !input.role.trim()) throw badRequest('Name and role are required.')
+  const branchId = resolveBranch(db, auth.orgId, input.branchId)
+  const id = newId('stf')
+  run(
+    db,
+    'INSERT INTO staff (org_id, id, name, role, phone, salary, branch_id, joined_at, shift) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    auth.orgId,
+    id,
+    input.name.trim(),
+    input.role.trim(),
+    input.phone.trim(),
+    Math.max(0, safeNumber(input.salary)),
+    branchId,
+    nowIso(),
+    input.shift,
+  )
+  audit(db, auth, `Added staff ${input.name.trim()}`, 'HR', { staffId: id })
+  return { staffId: id }
+}
+
+export function toggleAttendance(db: Db, auth: OrgAuth, staffId: string) {
+  const member = get<Row>(db, 'SELECT * FROM staff WHERE org_id = ? AND id = ?', auth.orgId, staffId)
+  if (!member) throw notFound('Staff member not found.')
+  const date = kathmanduDate()
+  const time = kathmanduTime()
+  const existing = get<Row>(db, 'SELECT * FROM attendance WHERE org_id = ? AND staff_id = ? AND date = ?', auth.orgId, staffId, date)
+  if (!existing) {
+    const id = newId('att')
+    run(
+      db,
+      'INSERT INTO attendance (org_id, id, staff_id, date, clock_in, clock_out) VALUES (?, ?, ?, ?, ?, NULL)',
+      auth.orgId,
+      id,
+      staffId,
+      date,
+      time,
+    )
+    audit(db, auth, `Clocked in ${member.name}`, 'Attendance')
+    return { state: 'in' }
+  }
+  if (existing.clock_in && !existing.clock_out) {
+    run(db, 'UPDATE attendance SET clock_out = ? WHERE org_id = ? AND id = ?', time, auth.orgId, existing.id)
+    audit(db, auth, `Clocked out ${member.name}`, 'Attendance')
+    return { state: 'out' }
+  }
+  return { state: 'unchanged' }
+}
+
+/* --------------------------------- Bookings -------------------------------- */
+
+export interface BookingInput {
+  kind: 'appointment' | 'stay' | 'class'
+  customerId?: string
+  customerName: string
+  serviceName: string
+  staffId?: string
+  staffName?: string
+  roomId?: string
+  roomName?: string
+  date: string
+  time: string
+  nights?: number
+  amount: number
+  notes?: string
+}
+
+export function addBooking(db: Db, auth: OrgAuth, input: BookingInput) {
+  if (!input.customerName.trim() || !input.serviceName.trim()) throw badRequest('Name and service are required.')
+  return transaction(db, () => {
+    const id = newId('bk')
+    run(
+      db,
+      `INSERT INTO bookings (org_id, id, kind, customer_id, customer_name, service_name, staff_id, staff_name, room_id, room_name, date, time, nights, status, amount, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upcoming', ?, ?)`,
+      auth.orgId,
+      id,
+      input.kind,
+      input.customerId ?? null,
+      input.customerName.trim(),
+      input.serviceName.trim(),
+      input.staffId ?? null,
+      input.staffName ?? null,
+      input.roomId ?? null,
+      input.roomName ?? null,
+      input.date,
+      input.time,
+      input.nights ?? null,
+      round2(input.amount),
+      optionalText(input.notes),
+    )
+    if (input.kind === 'stay' && input.roomId) {
+      const room = get<Row>(db, 'SELECT id, status FROM rooms WHERE org_id = ? AND id = ?', auth.orgId, input.roomId)
+      if (room && room.status === 'available') {
+        run(db, "UPDATE rooms SET status = 'reserved' WHERE org_id = ? AND id = ?", auth.orgId, input.roomId)
+      }
+    }
+    audit(db, auth, `Added ${input.kind} for ${input.customerName.trim()}`, 'Bookings', { bookingId: id })
+    return { bookingId: id }
+  })
+}
+
+export function setBookingStatus(db: Db, auth: OrgAuth, bookingId: string, status: string) {
+  const booking = get<Row>(db, 'SELECT * FROM bookings WHERE org_id = ? AND id = ?', auth.orgId, bookingId)
+  if (!booking) throw notFound('Booking not found.')
+  return transaction(db, () => {
+    run(db, 'UPDATE bookings SET status = ? WHERE org_id = ? AND id = ?', status, auth.orgId, bookingId)
+    if (booking.kind === 'stay' && booking.room_id) {
+      const nextRoom = status === 'checked-in' ? 'occupied' : status === 'completed' ? 'cleaning' : status === 'cancelled' ? 'available' : null
+      if (nextRoom) run(db, 'UPDATE rooms SET status = ? WHERE org_id = ? AND id = ?', nextRoom, auth.orgId, booking.room_id)
+    }
+    audit(db, auth, `Booking ${booking.customer_name} → ${status}`, 'Bookings')
+  })
+}
+
+export function updateTableStatus(db: Db, auth: OrgAuth, tableId: string, status: 'free' | 'occupied' | 'reserved') {
+  const table = get<Row>(db, 'SELECT id, name FROM dining_tables WHERE org_id = ? AND id = ?', auth.orgId, tableId)
+  if (!table) throw notFound('Table not found.')
+  run(db, 'UPDATE dining_tables SET status = ? WHERE org_id = ? AND id = ?', status, auth.orgId, tableId)
+}
+
+export function updateRoomStatus(db: Db, auth: OrgAuth, roomId: string, status: 'available' | 'occupied' | 'cleaning' | 'reserved') {
+  const room = get<Row>(db, 'SELECT id, number FROM rooms WHERE org_id = ? AND id = ?', auth.orgId, roomId)
+  if (!room) throw notFound('Room not found.')
+  run(db, 'UPDATE rooms SET status = ? WHERE org_id = ? AND id = ?', status, auth.orgId, roomId)
+}
+
+/* -------------------------------- Accounting -------------------------------- */
+
+export function addExpense(
+  db: Db,
+  auth: OrgAuth,
+  input: { category: string; description: string; amount: number; paymentMethod: 'cash' | 'bank' | 'fonepay'; branchId?: string },
+) {
+  if (!input.description.trim()) throw badRequest('Add a short description for the expense.')
+  if (!(input.amount > 0)) throw badRequest('Expense amount must be greater than zero.')
+  const id = newId('exp')
+  const now = nowIso()
+  run(
+    db,
+    'INSERT INTO expenses (org_id, id, branch_id, date, category, description, amount, payment_method, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    auth.orgId,
+    id,
+    resolveBranch(db, auth.orgId, input.branchId),
+    now,
+    input.category || 'General',
+    input.description.trim(),
+    round2(input.amount),
+    input.paymentMethod,
+    now,
+  )
+  audit(db, auth, `Recorded expense ${input.description.trim()}`, 'Expense', { amount: input.amount })
+  return { expenseId: id }
+}
+
+export async function syncCbms(db: Db, config: Config, auth: OrgAuth) {
+  const pending = db
+    .prepare('SELECT * FROM invoices WHERE org_id = ? AND cbms_synced = 0 ORDER BY date ASC')
+    .all(auth.orgId) as Row[]
+  if (pending.length === 0) return { syncedCount: 0 }
+  if (config.cbmsMode === 'disabled') throw new AppError(503, 'CBMS_DISABLED', 'CBMS sync is not configured.')
+  if (config.cbmsMode === 'http') {
+    if (!config.cbmsUrl || !config.cbmsApiKey) {
+      throw new AppError(503, 'CBMS_NOT_CONFIGURED', 'CBMS HTTP mode requires CBMS_URL and CBMS_API_KEY.')
+    }
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 8000)
+    try {
+      const response = await fetch(config.cbmsUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${config.cbmsApiKey}` },
+        body: JSON.stringify({
+          orgPanVat: getOrg(db, auth.orgId).pan_vat,
+          invoices: pending.map((i) => ({
+            number: i.number,
+            date: i.date,
+            total: Number(i.total),
+            vat: Number(i.vat),
+            paymentMethod: i.payment_method,
+          })),
+        }),
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new AppError(502, 'CBMS_UPSTREAM', `CBMS sync failed (${response.status}).`)
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+  const count = pending.length
+  run(db, 'UPDATE invoices SET cbms_synced = 1 WHERE org_id = ? AND cbms_synced = 0', auth.orgId)
+  audit(db, auth, `Synced ${count} invoices to IRD CBMS`, 'VAT', { count, mode: config.cbmsMode })
+  return { syncedCount: count }
+}
+
+/* -------------------------------- Workspace -------------------------------- */
+
+export function updateOrganization(
+  db: Db,
+  auth: OrgAuth,
+  input: { name?: string; panVat?: string; phone?: string; email?: string; address?: string },
+) {
+  const org = getOrg(db, auth.orgId)
+  const name = (input.name ?? org.name).trim()
+  const panVat = (input.panVat ?? org.pan_vat).trim()
+  if (!name || !panVat) throw badRequest('Business name and PAN/VAT are required.')
+  run(
+    db,
+    'UPDATE organizations SET name = ?, pan_vat = ?, phone = ?, email = ?, address = ?, updated_at = ? WHERE id = ?',
+    name,
+    panVat,
+    (input.phone ?? org.phone).trim(),
+    (input.email ?? org.email).trim(),
+    (input.address ?? org.address).trim(),
+    nowIso(),
+    auth.orgId,
+  )
+  audit(db, auth, 'Updated business profile', 'Organization')
+}
+
+export function updateSettings(
+  db: Db,
+  auth: OrgAuth,
+  input: {
+    vatRate?: number
+    invoicePrefix?: string
+    theme?: 'light' | 'dark'
+    lang?: 'en' | 'ne'
+    lowStockAlerts?: boolean
+    receiptFooter?: string
+    paymentMethods?: Partial<Record<PaymentMethod, boolean>>
+  },
+) {
+  const current = getSettings(db, auth.orgId)
+  const vatRate = input.vatRate ?? Number(current.vat_rate)
+  if (!(vatRate >= 0 && vatRate <= 1)) throw badRequest('VAT rate must be between 0 and 100%.')
+  const prefix = (input.invoicePrefix ?? current.invoice_prefix).trim().toUpperCase()
+  if (!prefix) throw badRequest('Invoice prefix is required.')
+  const mergedMethods = {
+    ...parseJson<Record<string, boolean>>(current.payment_methods, {}),
+    ...(input.paymentMethods ?? {}),
+  }
+  if (!Object.values(mergedMethods).some(Boolean)) throw badRequest('Keep at least one payment method enabled.')
+  run(
+    db,
+    `UPDATE settings SET vat_rate = ?, invoice_prefix = ?, theme = ?, lang = ?, low_stock_alerts = ?, receipt_footer = ?, payment_methods = ?, updated_at = ? WHERE org_id = ?`,
+    vatRate,
+    prefix,
+    input.theme ?? current.theme,
+    input.lang ?? current.lang,
+    input.lowStockAlerts === undefined ? Number(current.low_stock_alerts) : input.lowStockAlerts ? 1 : 0,
+    input.receiptFooter ?? current.receipt_footer,
+    JSON.stringify(mergedMethods),
+    nowIso(),
+    auth.orgId,
+  )
+}
+
+export function addBranch(db: Db, auth: OrgAuth, input: { name: string; address?: string; phone?: string }) {
+  if (!input.name.trim()) throw badRequest('Branch name is required.')
+  const id = newId('br')
+  run(
+    db,
+    'INSERT INTO branches (org_id, id, name, address, phone, is_main, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+    auth.orgId,
+    id,
+    input.name.trim(),
+    (input.address ?? input.name).trim(),
+    (input.phone ?? '').trim(),
+    nowIso(),
+  )
+  audit(db, auth, `Added branch ${input.name.trim()}`, 'Branch', { branchId: id })
+  return { branchId: id }
+}
+
+export function saveHeldOrder(
+  db: Db,
+  auth: OrgAuth,
+  input: {
+    lines: { itemId: string; name: string; qty: number; price: number; cost: number; station?: string }[]
+    discount: number
+    discountType: 'percent' | 'amount'
+    orderType?: string
+    tableId?: string
+    customerId?: string
+    customerName?: string
+    note?: string
+  },
+) {
+  const id = newId('hold')
+  const createdAt = nowIso()
+  const held = { id, createdAt, ...input }
+  run(
+    db,
+    'INSERT INTO held_orders (org_id, id, created_at, payload) VALUES (?, ?, ?, ?)',
+    auth.orgId,
+    id,
+    createdAt,
+    JSON.stringify(held),
+  )
+  return { heldOrderId: id }
+}
+
+export function deleteHeldOrder(db: Db, auth: OrgAuth, id: string) {
+  run(db, 'DELETE FROM held_orders WHERE org_id = ? AND id = ?', auth.orgId, id)
+}
+
+

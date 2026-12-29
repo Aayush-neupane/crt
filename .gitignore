@@ -3,3 +3,7 @@ dist
 .DS_Store
 *.local
 coverage
+data/
+backups/
+.env
+server/dist/
