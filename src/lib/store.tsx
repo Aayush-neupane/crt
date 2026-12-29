@@ -41,7 +41,7 @@ function loadState(): WorkspaceState | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as WorkspaceState
     if (!parsed || parsed.version !== 1 || !VERTICALS[parsed.verticalId] || !Array.isArray(parsed.items)) return null
-    return { ...parsed, offline: false }
+    return { ...parsed, offline: Boolean(parsed.offline) }
   } catch {
     return null
   }
