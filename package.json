@@ -1,28 +1,31 @@
 {
   "name": "nepalbiz-os",
   "version": "0.1.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
-  },
-  "scripts": {
-    "test": "vitest run",
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
-  },
+  "description": "NepalBiz OS — unified business operations platform for Nepal. Multi-vertical POS, inventory, accounting, VAT, CRM, staff and reports.",
+  "private": true,
+  "type": "module",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Aayush-neupane/crt.git"
   },
-  "keywords": [],
-  "type": "module",
-  "bugs": {
-    "url": "https://github.com/Aayush-neupane/crt/issues"
+  "keywords": [
+    "nepal",
+    "pos",
+    "erp",
+    "vat",
+    "inventory",
+    "accounting",
+    "multi-vertical",
+    "react",
+    "vite"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "test": "vitest run"
   },
-  "homepage": "https://github.com/Aayush-neupane/crt#readme",
-  "private": "true",
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
