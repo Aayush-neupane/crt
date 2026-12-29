@@ -46,12 +46,12 @@ import type { PaymentMethod, WorkspaceState } from '../lib/types'
 import type { VerticalConfig } from '../lib/verticals'
 
 const PAYMENT_COLORS: Record<PaymentMethod, string> = {
-  cash: '#1E3A8A',
-  fonepay: '#F4B942',
-  esewa: '#C8461F',
-  khalti: '#5B6C9E',
-  card: '#0F7A5A',
-  credit: '#9A5700',
+  cash: '#213E75',
+  fonepay: '#F1B53F',
+  esewa: '#C3512E',
+  khalti: '#6B7DB3',
+  card: '#2E7D5B',
+  credit: '#9C6416',
 }
 
 function deltaText(now: number, prev: number) {

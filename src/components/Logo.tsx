@@ -9,9 +9,9 @@ export function LogoMark({
   tone?: 'default' | 'sidebar' | 'light'
   showDot?: boolean
 }) {
-  const tile = tone === 'sidebar' ? '#F4B942' : tone === 'light' ? '#FBFAF6' : 'var(--brand)'
-  const ink = tone === 'sidebar' ? '#11141C' : tone === 'light' ? '#1E3A8A' : '#FBFAF6'
-  const dot = tone === 'sidebar' ? '#1E3A8A' : '#F4B942'
+  const tile = tone === 'sidebar' ? '#F1B53F' : tone === 'light' ? '#FDFBF6' : 'var(--brand)'
+  const ink = tone === 'sidebar' ? '#17181C' : tone === 'light' ? '#213E75' : 'var(--surface)'
+  const dot = tone === 'sidebar' ? '#213E75' : '#F1B53F'
   return (
     <svg viewBox="0 0 40 40" className={cn('size-8 shrink-0', className)} aria-hidden="true">
       <rect width="40" height="40" rx="10" fill={tile} />

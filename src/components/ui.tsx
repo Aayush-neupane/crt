@@ -15,14 +15,14 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'danger' | 'ou
 type ButtonSize = 'sm' | 'md' | 'lg'
 
 const buttonBase =
-  'focus-ring inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] font-medium transition duration-150 disabled:pointer-events-none disabled:opacity-45 active:scale-[0.99]'
+  'focus-ring inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[11px] font-medium transition duration-150 disabled:pointer-events-none disabled:opacity-45 active:scale-[0.985]'
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand text-[#F8F7F2] shadow-[0_1px_2px_rgba(16,26,60,0.25)] hover:bg-brand-strong dark:text-[#0a0c11]',
-  secondary: 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
+    'bg-brand text-[#fdfbf6] shadow-[0_1px_2px_rgba(23,24,28,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-brand-strong dark:text-[#0d0f14]',
+  secondary: 'border border-line bg-surface text-ink shadow-[0_1px_2px_rgba(23,24,28,0.04)] hover:border-line-strong hover:bg-surface-2',
   ghost: 'text-ink-soft hover:bg-surface-2 hover:text-ink',
-  lime: 'bg-lime text-lime-ink hover:brightness-95',
+  lime: 'bg-lime text-lime-ink shadow-[0_1px_2px_rgba(23,24,28,0.14)] hover:brightness-95',
   danger: 'bg-danger text-white hover:brightness-95',
   outline: 'border border-line-strong bg-transparent text-ink hover:bg-surface-2',
 }
@@ -72,7 +72,10 @@ export function IconButton({
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-[14px] border border-line bg-surface shadow-[0_1px_2px_rgba(16,18,22,0.04)]', className)}
+      className={cn(
+        'rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(23,24,28,0.035),0_18px_40px_-32px_rgba(23,24,28,0.22)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.24)]',
+        className,
+      )}
       {...rest}
     >
       {children}
@@ -114,7 +117,7 @@ export function Badge({
 }
 
 const fieldClass =
-  'w-full rounded-[10px] border border-line bg-surface px-3 text-sm text-ink outline-none transition placeholder:text-muted/60 focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60'
+  'w-full rounded-[11px] border border-line bg-surface px-3 text-sm text-ink outline-none transition placeholder:text-muted/60 hover:border-line-strong focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:opacity-60'
 
 export function Field({
   label,
@@ -129,7 +132,7 @@ export function Field({
 }) {
   return (
     <label className={cn('block', className)}>
-      {label && <span className="mb-1.5 block text-xs font-medium text-ink-soft">{label}</span>}
+      {label && <span className="mb-1.5 block text-xs font-medium tracking-[-0.005em] text-ink-soft">{label}</span>}
       {children}
       {hint && <span className="mt-1 block text-[11px] text-muted">{hint}</span>}
     </label>
@@ -218,7 +221,7 @@ export function Modal({
   const widths = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0b1410]/55 p-3 backdrop-blur-[3px] sm:p-5"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0b0d12]/60 p-3 backdrop-blur-[4px] sm:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -227,7 +230,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-[18px] border border-line bg-surface shadow-[0_24px_70px_-20px_rgba(11,20,16,0.45)]',
+          'modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_30px_80px_-24px_rgba(13,15,20,0.6)]',
           widths[size],
         )}
       >
@@ -340,7 +343,7 @@ export function PageHeader({
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-2 text-brand">{eyebrow}</div>}
-        <h1 className="font-display text-[2.15rem] font-normal leading-[1.02] tracking-[-0.01em] text-ink sm:text-[2.4rem]">
+        <h1 className="font-display text-[2.15rem] font-medium leading-[1.02] tracking-[-0.02em] text-ink sm:text-[2.45rem]">
           {title}
         </h1>
         {subtitle && <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted">{subtitle}</p>}
@@ -463,7 +466,7 @@ export function ToastViewport() {
           type="button"
           onClick={() => dismissToast(t.id)}
           className={cn(
-            'toast-in pointer-events-auto flex max-w-md items-start gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-left text-[13px] shadow-[0_14px_36px_-16px_rgba(11,20,16,0.4)] backdrop-blur',
+            'toast-in pointer-events-auto flex max-w-md items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-[13px] shadow-[0_16px_40px_-18px_rgba(13,15,20,0.45)] backdrop-blur',
             t.tone === 'error'
               ? 'border-danger/30 bg-surface text-danger'
               : t.tone === 'info'

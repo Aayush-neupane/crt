@@ -252,17 +252,17 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 
   return (
     <div className={cn('min-h-screen bg-paper text-ink', lang === 'ne' && 'font-np')}>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[244px] bg-sidebar lg:block">{sidebarBody}</aside>
+      <aside className="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[244px] lg:block">{sidebarBody}</aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-[60] lg:hidden">
-          <div className="absolute inset-0 bg-[#07120c]/55 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[268px] max-w-[86vw] bg-sidebar shadow-2xl">{sidebarBody}</aside>
+          <div className="absolute inset-0 bg-[#0b0d12]/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <aside className="app-sidebar absolute inset-y-0 left-0 w-[268px] max-w-[86vw] shadow-2xl">{sidebarBody}</aside>
         </div>
       )}
 
       <div className="flex min-h-screen flex-col lg:pl-[244px]">
-        <header className="sticky top-0 z-30 border-b border-line bg-paper/88 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur-xl">
           <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-7">
             <IconButton label="Open navigation" className="lg:hidden" onClick={() => setMobileOpen(true)}>
               <Menu className="size-5" />
@@ -449,12 +449,12 @@ function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center bg-[#07120c]/55 px-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-start justify-center bg-[#0b0d12]/60 px-4 pt-[12vh] backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label="Search workspace" className="modal-in w-full max-w-xl overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_28px_70px_-20px_rgba(11,20,16,0.5)]">
+      <div role="dialog" aria-modal="true" aria-label="Search workspace" className="modal-in w-full max-w-xl overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_30px_80px_-24px_rgba(13,15,20,0.55)]">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 shrink-0 text-muted" />
           <input

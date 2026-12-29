@@ -292,7 +292,9 @@ function CounterDemo({ lang }: { lang: Lang }) {
     <div className="relative">
       <div className="pointer-events-none absolute -left-8 -top-8 hidden size-28 rounded-full border border-brand/20 sm:block" aria-hidden="true" />
       <div className="pointer-events-none absolute -right-5 bottom-16 hidden size-14 rounded-full bg-lime drift sm:block" aria-hidden="true" />
-      <div className="spotlight relative overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_28px_70px_-40px_rgba(16,18,22,0.45)]">
+      <div className="pointer-events-none absolute inset-x-7 -bottom-3.5 top-7 -rotate-[1.5deg] rounded-2xl border border-line bg-surface-2/70" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-x-3.5 -bottom-1.5 top-3.5 rotate-[0.6deg] rounded-2xl border border-line bg-surface/85" aria-hidden="true" />
+      <div className="spotlight relative z-10 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_34px_80px_-46px_rgba(23,24,28,0.55)]">
         <div className="flex items-center justify-between border-b border-line bg-paper/70 px-4 py-3">
           <div className="flex items-center gap-2">
             <LogoMark className="size-5 rounded-[6px]" />
@@ -460,15 +462,25 @@ function Hero({
   demoBusy: boolean
 }) {
   return (
-    <section className="relative overflow-hidden pb-14 pt-28 sm:pt-32 lg:pb-20">
+    <section className="relative overflow-hidden pb-10 pt-28 sm:pt-32 lg:pb-14">
       <div
-        className="pointer-events-none absolute inset-0 opacity-[0.5]"
+        className="pointer-events-none absolute inset-0 opacity-[0.55]"
         style={{
           backgroundImage:
-            'linear-gradient(to right, color-mix(in srgb, var(--line) 60%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in srgb, var(--line) 62%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px)',
           backgroundSize: '80px 80px',
-          maskImage: 'radial-gradient(ellipse 80% 65% at 45% 35%, black 30%, transparent 75%)',
+          maskImage: 'radial-gradient(ellipse 80% 68% at 48% 38%, black 28%, transparent 76%)',
         }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -right-24 top-8 hidden h-[620px] w-[620px] rounded-full opacity-80 lg:block"
+        style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--lime) 30%, transparent) 0%, transparent 64%)' }}
+        aria-hidden="true"
+      />
+      <div
+        className="pointer-events-none absolute -left-40 bottom-0 hidden h-[420px] w-[420px] rounded-full opacity-60 lg:block"
+        style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--brand) 14%, transparent) 0%, transparent 66%)' }}
         aria-hidden="true"
       />
       <div className="marketing-wrap relative grid items-center gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10">
@@ -516,34 +528,38 @@ function Hero({
           </div>
         </div>
       </div>
-    </section>
-  )
-}
 
-/* --------------------------------- marquee --------------------------------- */
-
-const TICKER = [
-  { en: 'IRD-ready VAT bills', ne: 'आईआरडी भ्याट बिल' },
-  { en: 'Offline-first POS', ne: 'अफलाइन पीओएस' },
-  { en: 'Bikram Sambat dates', ne: 'विक्रम सम्वत् मिति' },
-  { en: 'Khata & udhaaro', ne: 'खाता र उधारो' },
-  { en: 'Six trades, one ledger', ne: 'छ क्षेत्र, एउटै खाता' },
-  { en: 'Role-based team access', ne: 'भूमिका आधारित पहुँच' },
-]
-
-function Marquee({ lang }: { lang: Lang }) {
-  const row = [...TICKER, ...TICKER]
-  return (
-    <div className="marquee overflow-hidden border-y border-brand-strong bg-brand py-3.5 text-white dark:text-[#0a0c11]">
-      <div className="marquee-track flex w-max items-center gap-8">
-        {row.map((item, i) => (
-          <span key={i} className={cn('inline-flex shrink-0 items-center gap-8 text-[12px] font-medium uppercase tracking-[0.14em]', lang === 'ne' && 'font-np tracking-[0.06em]')}>
-            {L(lang, item.en, item.ne)}
-            <span className="inline-block size-1.5 rotate-45 bg-lime" aria-hidden="true" />
-          </span>
-        ))}
+      <div className="marketing-wrap relative mt-12 sm:mt-16">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 border-t border-line pt-6 lg:grid-cols-4">
+          {[
+            {
+              title: L(lang, '13% VAT & CBMS', '१३% भ्याट र सीबीएमएस'),
+              note: L(lang, 'IRD-ready invoices', 'आईआरडी बिल'),
+            },
+            {
+              title: L(lang, 'Offline POS', 'अफलाइन पीओएस'),
+              note: L(lang, 'Sells through dead zones', 'लाइन नभए पनि बिक्री'),
+            },
+            {
+              title: L(lang, 'Bikram Sambat', 'विक्रम सम्वत्'),
+              note: L(lang, 'Dates, months, fiscal year', 'मिति, महिना, आर्थिक वर्ष'),
+            },
+            {
+              title: L(lang, 'Six trades', 'छ क्षेत्र'),
+              note: L(lang, 'One shared ledger', 'एउटै साझा खाता'),
+            },
+          ].map((item, i) => (
+            <div key={i} className="flex items-start gap-3">
+              <span className="mt-[7px] size-1.5 shrink-0 rotate-45 bg-rust" aria-hidden="true" />
+              <div>
+                <div className="font-display text-[1.18rem] font-medium leading-tight tracking-[-0.01em] text-ink">{item.title}</div>
+                <div className="mt-0.5 font-mono text-[9.5px] uppercase tracking-[0.11em] text-muted">{item.note}</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -606,7 +622,7 @@ function Why({ lang }: { lang: Lang }) {
 
 function MiniInvoice() {
   return (
-    <div className="rounded-xl border border-line bg-surface p-3 shadow-[0_10px_30px_-20px_rgba(16,18,22,0.4)]">
+    <div className="rounded-xl border border-line bg-surface p-3 shadow-[0_10px_30px_-20px_rgba(23,24,28,0.4)]">
       <div className="flex items-center justify-between font-mono text-[9px] uppercase tracking-[0.1em] text-muted">
         <span>Tax invoice</span>
         <span>2082-0142</span>
@@ -1126,7 +1142,10 @@ function Pricing({ lang, onStart, authed }: { lang: Lang; onStart: () => void; a
                     ? 'border-brand bg-ink text-paper shadow-[0_30px_70px_-40px_rgba(30,58,138,0.65)] lg:-translate-y-2'
                     : 'border-line bg-surface text-ink hover:border-line-strong',
                 )}
-                style={{ '--i': i } as CSSProperties}
+                style={{
+                  '--i': i,
+                  ...(p.featured ? { backgroundImage: 'radial-gradient(360px 220px at 88% 0%, rgba(241,181,63,0.22), transparent 68%)' } : {}),
+                } as CSSProperties}
               >
                 {p.featured && (
                   <span className="absolute right-6 top-6 rounded-full bg-lime px-2.5 py-1 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-lime-ink">
@@ -1248,8 +1267,13 @@ function FinalCta({ lang, authed, onStart, onDemo, demoBusy }: { lang: Lang; aut
   return (
     <section className="pb-16 pt-4 sm:pb-24">
       <div className="marketing-wrap">
-        <div className="reveal relative overflow-hidden rounded-2xl border border-brand bg-ink px-6 py-12 text-paper sm:px-12 sm:py-16">
+        <div className="reveal relative overflow-hidden rounded-2xl border border-brand bg-ink px-6 py-12 text-paper shadow-[0_40px_90px_-52px_rgba(23,24,28,0.7)] sm:px-12 sm:py-16">
           <div className="ledger-lines pointer-events-none absolute inset-0 opacity-[0.08]" aria-hidden="true" />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ background: 'radial-gradient(520px 300px at 88% 6%, color-mix(in srgb, var(--lime) 24%, transparent), transparent 70%)' }}
+            aria-hidden="true"
+          />
           <LogoMark tone="light" className="pointer-events-none absolute -bottom-10 -right-8 size-56 opacity-[0.08]" />
           <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
@@ -1302,7 +1326,7 @@ function Footer({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => void }) {
       links: [
         { label: L(lang, 'Sign in', 'साइन इन'), href: '/login' },
         { label: L(lang, 'Create account', 'खाता खोल्नुहोस्'), href: '/signup' },
-        { label: L(lang, 'Restaurant demo', 'रेस्टुरेन्ट डेमो'), href: '/signup' },
+        { label: L(lang, 'Admin console', 'एडमिन कन्सोल'), href: '/admin' },
       ],
     },
   ]
@@ -1415,7 +1439,6 @@ export default function Landing() {
       <Navbar lang={lang} setLang={setLang} scrolled={scrolled} authed={authed} onStart={goStart} />
       <main>
         <Hero lang={lang} authed={authed} onStart={goStart} onDemo={() => void goDemo()} demoBusy={demoBusy !== null} />
-        <Marquee lang={lang} />
         <Why lang={lang} />
         <Platform lang={lang} />
         <Numbers lang={lang} />

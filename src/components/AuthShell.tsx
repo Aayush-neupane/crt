@@ -19,6 +19,7 @@ export function AuthShell({
   return (
     <div className="flex min-h-screen bg-paper text-ink">
       <aside className="paper-noise relative hidden w-[43%] max-w-[560px] shrink-0 flex-col justify-between overflow-hidden bg-sidebar px-12 py-11 text-sidebar-ink lg:flex">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(560px_380px_at_15%_0%,rgba(241,181,63,0.16),transparent_64%)]" aria-hidden="true" />
         <div className="ledger-lines pointer-events-none absolute inset-0 opacity-[0.07]" aria-hidden="true" />
         <div className="relative flex items-center justify-between">
           <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya home">

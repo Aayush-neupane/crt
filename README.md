@@ -22,7 +22,7 @@ Brand identity, logo files and palette live in [`docs/brand/brand-kit.png`](docs
 | **Tax** | 13% VAT, immutable invoice series, credit notes and returns, double-entry journal, trial balance, day book, VAT return, IRD CBMS sync (`demo` / `http` / `disabled`) |
 | **HR** | Attendance, leave requests and approvals, Nepal FY 2082/83 payroll estimate with SSF (11% employee, 20% employer) and progressive income-tax slabs, saved payslips |
 | **Platform admin** | `/admin` console for tenants, users, activity, demo cleanup, suspension and reactivation |
-| **Design** | Newsreader display, Geist UI, Geist Mono metadata; self-hosted fonts; cobalt, vermilion, marigold on cool paper; light/dark app themes |
+| **Design** | Newsreader display, Geist UI, Geist Mono metadata; self-hosted fonts; prussian blue, brick red, marigold on warm paper; light/dark app themes |
 
 ---
 
