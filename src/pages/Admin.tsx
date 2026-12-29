@@ -30,7 +30,7 @@ type OrgFilter = 'all' | 'live' | 'demo' | 'suspended'
 
 export default function Admin() {
   const navigate = useNavigate()
-  const { authStatus, user, isAdmin, state, logout, toast } = useWorkspace()
+  const { authStatus, user, isAdmin, isDemo, state, logout, toast } = useWorkspace()
   const [summary, setSummary] = useState<AdminSummary | null>(null)
   const [orgs, setOrgs] = useState<AdminOrganization[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -42,11 +42,13 @@ export default function Admin() {
   const [refreshing, setRefreshing] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [cleanupBusy, setCleanupBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
 
   const loadAll = useCallback(
     async (quiet = false) => {
       if (!quiet) setLoading(true)
       else setRefreshing(true)
+      setLoadError('')
       try {
         const [overview, orgRes, userRes, actRes] = await Promise.all([
           apiGet<AdminSummary>('/admin/overview'),
@@ -59,7 +61,9 @@ export default function Admin() {
         setUsers(userRes.users)
         setActivity(actRes.activity)
       } catch (err) {
-        toast(errorMessage(err), 'error')
+        const message = errorMessage(err)
+        setLoadError(message)
+        toast(message, 'error')
       } finally {
         setLoading(false)
         setRefreshing(false)
@@ -73,10 +77,6 @@ export default function Admin() {
     const timer = window.setTimeout(() => void loadAll(true), 120)
     return () => window.clearTimeout(timer)
   }, [authStatus, isAdmin, loadAll])
-
-  useEffect(() => {
-    if (authStatus === 'authenticated' && isAdmin && !summary && !loading) void loadAll()
-  }, [authStatus, isAdmin, summary, loading, loadAll])
 
   const toggleSuspend = async (org: AdminOrganization) => {
     const next = !org.suspendedAt
@@ -125,6 +125,11 @@ export default function Admin() {
     navigate('/', { replace: true })
   }
 
+  const switchToAdmin = async () => {
+    await logout()
+    navigate('/login?next=/admin', { replace: true })
+  }
+
   const verticalMax = useMemo(() => Math.max(1, ...(summary?.byVertical.map((v) => v.count) ?? [1])), [summary])
   const signupMax = useMemo(() => Math.max(1, ...(summary?.signupsByDay.map((d) => d.count) ?? [1])), [summary])
 
@@ -138,18 +143,43 @@ export default function Admin() {
   if (authStatus === 'anonymous') return <Navigate to="/login?next=/admin" replace />
   if (!isAdmin) {
     return (
-      <div className="grid min-h-screen place-items-center bg-paper px-5">
-        <div className="max-w-md rounded-2xl border border-line bg-surface p-8">
-          <div className="eyebrow">Platform admin</div>
-          <h1 className="mt-2 font-display text-[2rem] font-medium leading-tight text-ink">This console is for Khatalaya staff.</h1>
-          <p className="mt-3 text-sm leading-relaxed text-muted">
-            You are signed in as {user?.email}. Add this email to ADMIN_EMAILS on the server to enable the admin console.
-          </p>
-          <Link to={state ? '/app/dashboard' : '/'} className="mt-6 inline-flex">
-            <Button variant="secondary">
-              <ArrowLeft className="size-4" /> Back
-            </Button>
-          </Link>
+      <div className="grid min-h-screen place-items-center bg-paper px-5 py-10">
+        <div className="w-full max-w-lg">
+          <div className="mb-6 flex items-center justify-between">
+            <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya home">
+              <Logo />
+            </Link>
+            <Link to="/" className="focus-ring text-xs font-medium text-muted transition hover:text-ink">
+              Back to website
+            </Link>
+          </div>
+          <div className="rounded-2xl border border-line bg-surface p-7 shadow-[0_24px_60px_-40px_rgba(23,24,28,0.5)] sm:p-8">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-paper px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-soft">
+              <ShieldCheck className="size-3 text-brand" /> Platform admin
+            </span>
+            <h1 className="mt-4 font-display text-[2rem] font-medium leading-tight tracking-[-0.02em] text-ink">
+              Switch to an admin account.
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-muted">
+              You are signed in as <span className="font-medium text-ink-soft">{user?.email}</span>
+              {isDemo ? ' in a demo workspace' : ''}. That account is not a platform admin, so the console is locked.
+            </p>
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              Sign out and continue with an email listed in <span className="font-mono text-[11px]">ADMIN_EMAILS</span> on the server.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <Button size="md" onClick={() => void switchToAdmin()}>
+                <LogOut className="size-4" /> Sign out &amp; use admin account
+              </Button>
+              {state && (
+                <Link to="/app/dashboard" className="focus-ring inline-flex">
+                  <Button variant="secondary" size="md">
+                    <ArrowLeft className="size-4" /> Back to workspace
+                  </Button>
+                </Link>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     )
@@ -202,11 +232,19 @@ export default function Admin() {
           }
         />
 
-        {loading || !summary ? (
+        {loading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="h-[112px] animate-pulse rounded-2xl border border-line bg-surface" />
             ))}
+          </div>
+        ) : !summary ? (
+          <div className="rounded-2xl border border-danger/25 bg-danger/[0.05] p-6">
+            <div className="font-display text-[1.4rem] font-medium text-ink">Could not load the console</div>
+            <p className="mt-1.5 text-sm text-muted">{loadError || 'The admin API did not respond.'}</p>
+            <Button className="mt-4" onClick={() => void loadAll()}>
+              <RefreshCw className="size-4" /> Try again
+            </Button>
           </div>
         ) : (
           <>
@@ -423,7 +461,7 @@ export default function Admin() {
                   ) : (
                     <ul className="divide-y divide-line/70">
                       {activity.map((a) => (
-                        <li key={a.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                        <li key={`${a.orgId}:${a.id}`} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                           <div className="min-w-0">
                             <div className="text-[12.5px] text-ink">{a.action}</div>
                             <div className="mt-0.5 text-[11px] text-muted">

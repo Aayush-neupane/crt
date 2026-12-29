@@ -90,10 +90,21 @@ export function authRoutes({ db, config }: Deps) {
       'SELECT org_id, role FROM org_members WHERE user_id = ? ORDER BY created_at LIMIT 1',
       user.id,
     )
+    let activeMembership = membership
+    if (membership) {
+      const orgRow = get<Row>(db, 'SELECT suspended_at FROM organizations WHERE id = ?', membership.org_id)
+      if (orgRow?.suspended_at) {
+        // Platform admins still need their console even if their own workspace is suspended.
+        if (!isPlatformAdmin(db, config, { userId: user.id, email: user.email })) {
+          throw forbidden('This workspace is suspended. Contact Khatalaya support.', 'WORKSPACE_SUSPENDED')
+        }
+        activeMembership = undefined
+      }
+    }
     pruneExpiredSessions(db)
     const session = createSession(db, config, {
       userId: user.id,
-      orgId: membership?.org_id ?? null,
+      orgId: activeMembership?.org_id ?? null,
       ip: ipOf(c),
       userAgent: c.req.header('user-agent'),
     })
@@ -101,8 +112,8 @@ export function authRoutes({ db, config }: Deps) {
     return c.json({
       data: {
         user: userResponse(user.id),
-        organization: membership ? workspaceMeta(db, membership.org_id) : null,
-        role: membership?.role ?? null,
+        organization: activeMembership ? workspaceMeta(db, activeMembership.org_id) : null,
+        role: activeMembership?.role ?? null,
         isAdmin: adminFlag(user.id, user.email),
       },
     })

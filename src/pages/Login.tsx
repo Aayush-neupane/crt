@@ -49,7 +49,7 @@ export function PasswordInput({
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { authStatus, state, login, demoLogin, toast } = useWorkspace()
+  const { authStatus, user, state, isAdmin, login, demoLogin, logout, toast } = useWorkspace()
   const query = new URLSearchParams(location.search)
   const [email, setEmail] = useState(query.get('email') ?? '')
   const [password, setPassword] = useState('')
@@ -58,15 +58,22 @@ export default function Login() {
   const [busy, setBusy] = useState<'login' | 'demo' | null>(null)
 
   const next = new URLSearchParams(location.search).get('next')
-  const destination = next && next.startsWith('/') ? next : '/app/dashboard'
+  const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : '/app/dashboard'
 
-  const landingRoute = destination.startsWith('/admin') ? destination : state ? destination : '/start'
+  const adminDestination = destination.startsWith('/admin')
+  const landingRoute = adminDestination ? destination : state ? destination : '/start'
+  const blockedByNonAdmin = authStatus === 'authenticated' && adminDestination && !isAdmin
 
   useEffect(() => {
-    if (authStatus === 'authenticated') {
+    if (authStatus === 'authenticated' && !blockedByNonAdmin) {
       navigate(landingRoute, { replace: true })
     }
-  }, [authStatus, landingRoute, navigate])
+  }, [authStatus, blockedByNonAdmin, landingRoute, navigate])
+
+  const signOutCurrent = async () => {
+    setError('')
+    await logout()
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -124,6 +131,23 @@ export default function Login() {
         </>
       }
     >
+      {blockedByNonAdmin && (
+        <div role="status" className="mb-4 rounded-xl border border-warn/30 bg-warn/[0.07] px-3.5 py-3 text-xs leading-relaxed text-ink-soft">
+          <div className="font-medium text-ink">
+            You are signed in as {user?.email}. This account is not a platform admin.
+          </div>
+          <p className="mt-1">
+            Sign in below with an admin account to continue to the console, or sign out of this session first.
+          </p>
+          <button
+            type="button"
+            onClick={() => void signOutCurrent()}
+            className="focus-ring mt-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] font-medium text-ink transition hover:border-line-strong"
+          >
+            Sign out of this account
+          </button>
+        </div>
+      )}
       <form onSubmit={submit} className="space-y-4" noValidate>
         {query.get('reset') === '1' && !error && (
           <div role="status" className="rounded-[10px] border border-ok/25 bg-ok/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-ok">
@@ -168,13 +192,17 @@ export default function Login() {
         <span className="h-px flex-1 bg-line" />
       </div>
 
-      <Button variant="secondary" size="lg" className="w-full" onClick={startDemo} disabled={busy !== null}>
-        {busy === 'demo' ? <Loader2 className="size-4 animate-spin" /> : null}
-        Explore a live demo workspace
-      </Button>
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
-        Demo creates a private seeded workspace for this browser session. No card, no setup.
-      </p>
+      {!adminDestination && (
+        <>
+          <Button variant="secondary" size="lg" className="w-full" onClick={startDemo} disabled={busy !== null}>
+            {busy === 'demo' ? <Loader2 className="size-4 animate-spin" /> : null}
+            Explore a live demo workspace
+          </Button>
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted">
+            Demo creates a private seeded workspace for this browser session. No card, no setup.
+          </p>
+        </>
+      )}
     </AuthShell>
   )
 }
