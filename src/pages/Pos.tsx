@@ -663,7 +663,7 @@ export default function PosPage() {
         <div className="flex flex-col items-center text-center">
           <div className="rounded-[14px] border border-line bg-white p-3">
             <QrGraphic
-              value={intent?.qr ?? `NEPALBIZ|FONEPAY|${state.org.name}|${totals.total.toFixed(2)}|${intent?.reference ?? ''}`}
+              value={intent?.qr ?? `KHATALAYA|FONEPAY|${state.org.name}|${totals.total.toFixed(2)}|${intent?.reference ?? ''}`}
               size={196}
             />
           </div>

@@ -19,7 +19,7 @@ export function webhookRoutes({ db, config }: Deps) {
       throw new AppError(503, 'WEBHOOK_NOT_CONFIGURED', 'Payment webhook secret is not configured.')
     }
     const raw = await c.req.text()
-    const signature = c.req.header('x-nb-signature') ?? ''
+    const signature = c.req.header('x-kh-signature') ?? ''
     const expected = createHmac('sha256', config.webhookSecret).update(raw).digest('hex')
     const sigBuf = Buffer.from(signature, 'utf8')
     const expBuf = Buffer.from(expected, 'utf8')

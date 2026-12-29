@@ -21,7 +21,7 @@ export function AuthShell({
       <aside className="paper-noise relative hidden w-[43%] max-w-[560px] shrink-0 flex-col justify-between overflow-hidden bg-sidebar px-12 py-11 text-sidebar-ink lg:flex">
         <div className="ledger-lines pointer-events-none absolute inset-0 opacity-[0.07]" aria-hidden="true" />
         <div className="relative flex items-center justify-between">
-          <Link to="/" className="focus-ring rounded-lg" aria-label="NepalBiz OS home">
+          <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya home">
             <Logo tone="sidebar" />
           </Link>
           <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-muted">Nepal · 2083 BS</span>
@@ -57,7 +57,7 @@ export function AuthShell({
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-[68px] items-center justify-between px-5 sm:px-8 lg:px-12">
-          <Link to="/" className="focus-ring rounded-lg lg:hidden" aria-label="NepalBiz OS home">
+          <Link to="/" className="focus-ring rounded-lg lg:hidden" aria-label="Khatalaya home">
             <Logo />
           </Link>
           <Link
@@ -79,7 +79,7 @@ export function AuthShell({
         </main>
 
         <footer className="px-5 pb-6 text-center font-mono text-[10px] uppercase tracking-[0.1em] text-muted/80 sm:px-8 lg:px-12">
-          © {new Date().getFullYear()} NepalBiz OS · Demo data stays on your own workspace
+          © {new Date().getFullYear()} Khatalaya · Demo data stays on your own workspace
         </footer>
       </div>
     </div>

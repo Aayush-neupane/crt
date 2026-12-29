@@ -90,7 +90,7 @@ export default function Reports() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `nepalbiz-${state.verticalId}-sales-${period}.csv`
+    a.download = `khatalaya-${state.verticalId}-sales-${period}.csv`
     a.click()
     URL.revokeObjectURL(url)
     toast(`Exported ${invoices.length} invoices to CSV.`, 'success')

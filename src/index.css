@@ -3,58 +3,58 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --paper: #f3f1ea;
-  --surface: #fcfbf8;
-  --surface-2: #f6f4ee;
-  --ink: #141a16;
-  --ink-soft: #3c463f;
-  --muted: #6c746d;
-  --line: #e1ddd3;
-  --line-strong: #c9c4b8;
-  --brand: #143d2b;
-  --brand-strong: #0c2a1d;
-  --brand-soft: #e4ece5;
-  --lime: #d8f27a;
-  --lime-ink: #1b2b08;
-  --danger: #b3402b;
-  --warn: #96560f;
-  --ok: #1f7a4a;
-  --sidebar: #102019;
-  --sidebar-2: #172c22;
-  --sidebar-ink: #eef2eb;
-  --sidebar-muted: #90a195;
-  --ring: #2e7d57;
-  --rust: #b05f3a;
+  --paper: #f1f0eb;
+  --surface: #fbfaf6;
+  --surface-2: #e9e8e2;
+  --ink: #101216;
+  --ink-soft: #343a46;
+  --muted: #5d6472;
+  --line: #dcdad2;
+  --line-strong: #bcbab0;
+  --brand: #1e3a8a;
+  --brand-strong: #14286a;
+  --brand-soft: #e2e8f8;
+  --lime: #f4b942;
+  --lime-ink: #1d1503;
+  --danger: #c0362c;
+  --warn: #9a5700;
+  --ok: #0f7a5a;
+  --sidebar: #0b0e16;
+  --sidebar-2: #131826;
+  --sidebar-ink: #f2f0ea;
+  --sidebar-muted: #98a1b3;
+  --ring: #3b5bdb;
+  --rust: #c8461f;
 }
 
 .dark {
-  --paper: #0b110d;
-  --surface: #111813;
-  --surface-2: #151f18;
-  --ink: #edf1eb;
-  --ink-soft: #c6d0c8;
-  --muted: #93a096;
-  --line: #232e27;
-  --line-strong: #334239;
-  --brand: #5fb285;
-  --brand-strong: #7bc79a;
-  --brand-soft: #172a20;
-  --lime: #d8f27a;
-  --lime-ink: #18260a;
-  --danger: #e8765f;
-  --warn: #e2a14d;
-  --ok: #5cc98b;
-  --sidebar: #08110c;
-  --sidebar-2: #112119;
-  --sidebar-ink: #eef2eb;
-  --sidebar-muted: #8b9b90;
-  --ring: #65c796;
-  --rust: #d18860;
+  --paper: #0a0c11;
+  --surface: #11141c;
+  --surface-2: #171b26;
+  --ink: #f2f0ea;
+  --ink-soft: #cbd0da;
+  --muted: #929aab;
+  --line: #242a38;
+  --line-strong: #354056;
+  --brand: #9bb0ff;
+  --brand-strong: #bcc9ff;
+  --brand-soft: #1a2244;
+  --lime: #f4b942;
+  --lime-ink: #1d1503;
+  --danger: #f07a6e;
+  --warn: #f0b24a;
+  --ok: #4fd1a1;
+  --sidebar: #07090e;
+  --sidebar-2: #0e1320;
+  --sidebar-ink: #f2f0ea;
+  --sidebar-muted: #8f98ab;
+  --ring: #8fa6ff;
+  --rust: #f07a54;
 }
 
 @theme inline {
   --font-sans: "Geist Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Instrument Serif", "Noto Serif Devanagari Variable", Georgia, "Times New Roman", serif;
+  --font-display: "Newsreader Variable", "Noto Serif Devanagari Variable", Georgia, "Times New Roman", serif;
   --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-np: "Noto Sans Devanagari Variable", "Geist Variable", sans-serif;
 
@@ -128,7 +128,7 @@ button {
 }
 .font-np .font-display,
 .font-np.font-display {
-  font-family: "Noto Serif Devanagari Variable", "Instrument Serif", serif;
+  font-family: "Noto Serif Devanagari Variable", "Newsreader Variable", serif;
 }
 
 .num {
@@ -239,6 +239,101 @@ button {
   animation-delay: calc(var(--i, 0) * 70ms);
 }
 
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 700ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(-1.2deg);
+  }
+}
+.float-slow {
+  animation: float-slow 7s ease-in-out infinite;
+}
+
+@keyframes drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.drift {
+  animation: drift 14s ease-in-out infinite;
+}
+
+@keyframes marquee-reverse {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.marquee-track-reverse {
+  animation: marquee-reverse 42s linear infinite;
+}
+
+@keyframes ticker-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.ticker-pop {
+  animation: ticker-pop 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes draw-stroke {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-stroke {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: draw-stroke 2.2s cubic-bezier(0.3, 0.7, 0.2, 1) forwards;
+}
+
+.spotlight {
+  position: relative;
+  overflow: hidden;
+}
+.spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--brand) 12%, transparent), transparent 65%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.spotlight:hover::after {
+  opacity: 1;
+}
+
 @keyframes marquee {
   from {
     transform: translateX(0);
@@ -308,10 +403,23 @@ button {
   }
   .rise,
   .marquee-track,
+  .marquee-track-reverse,
   .pulse-dot,
+  .float-slow,
+  .drift,
+  .ticker-pop,
+  .draw-stroke,
   .toast-in,
   .modal-in {
     animation: none !important;
+  }
+  .draw-stroke {
+    stroke-dashoffset: 0;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
   .card-lift {
     transition: none;

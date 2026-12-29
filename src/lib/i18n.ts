@@ -1,7 +1,7 @@
 import type { Lang } from './types'
 
 const en: Record<string, string> = {
-  'brand.name': 'NepalBiz OS',
+  'brand.name': 'Khatalaya',
   'brand.tagline': 'One platform. Total control for your business.',
   'nav.industries': 'Industries',
   'nav.features': 'Features',
@@ -20,12 +20,12 @@ const en: Record<string, string> = {
   'hero.note1': '7-day free trial',
   'hero.note2': 'No credit card needed',
   'hero.note3': 'Nepali & English',
-  'landing.heroT1': 'One ledger for',
-  'landing.heroT2': 'every Nepali business.',
+  'landing.heroT1': 'Every hisab,',
+  'landing.heroT2': 'under one roof.',
   'landing.heroSub': 'Billing, stock, VAT, khata and staff — six trades, one system built for how Nepal actually runs. Fast at the counter, reliable when the internet is not.',
-  'landing.whyEyebrow': 'Why NepalBiz',
+  'landing.whyEyebrow': 'Why Khatalaya',
   'landing.whyTitle': 'Most businesses don’t need more software. They need one system that agrees with itself.',
-  'landing.whyDesc': 'Spreadsheets, a separate POS, a notebook for credit and WhatsApp for orders leave every decision half-informed. NepalBiz runs the whole day in one place, so the numbers match at closing.',
+  'landing.whyDesc': 'Spreadsheets, a separate POS, a notebook for credit and WhatsApp for orders leave every decision half-informed. Khatalaya runs the whole day in one place, so the numbers match at closing.',
   'landing.platformEyebrow': 'The platform',
   'landing.platformTitle': 'Everything the day needs, in one place.',
   'landing.platformDesc': 'Five connected surfaces share one database, one audit trail and one set of rules.',
@@ -129,7 +129,7 @@ const en: Record<string, string> = {
 }
 
 const ne: Record<string, string> = {
-  'brand.name': 'नेपालबिज ओएस',
+  'brand.name': 'खातालय',
   'brand.tagline': 'एउटै प्लेटफर्म। तपाईंको व्यवसायमाथि पूर्ण नियन्त्रण।',
   'nav.industries': 'क्षेत्रहरू',
   'nav.features': 'सुविधाहरू',
@@ -148,12 +148,12 @@ const ne: Record<string, string> = {
   'hero.note1': '७ दिन निःशुल्क ट्रायल',
   'hero.note2': 'कार्ड आवश्यक छैन',
   'hero.note3': 'नेपाली र अंग्रेजी',
-  'landing.heroT1': 'हरेक नेपाली व्यवसायको',
-  'landing.heroT2': 'एउटै खाता।',
+  'landing.heroT1': 'हरेक हिसाब,',
+  'landing.heroT2': 'एउटै छानामुनि।',
   'landing.heroSub': 'बिलिङ, मौज्दात, भ्याट, उधारो र कर्मचारी — छ क्षेत्र, एउटै प्रणाली, नेपालको वास्तविक दैनिकीलाई ध्यानमा राखेर। काउन्टरमा छिटो, इन्टरनेट नभए पनि भरपर्दो।',
-  'landing.whyEyebrow': 'किन नेपालबिज',
+  'landing.whyEyebrow': 'किन खातालय',
   'landing.whyTitle': 'धेरै व्यवसायलाई धेरै सफ्टवेयर चाहिँदैन। आफैँसँग मिल्ने एउटै प्रणाली चाहिन्छ।',
-  'landing.whyDesc': 'स्प्रेडसिट, छुट्टै पीओएस, उधारोको नोटबुक र अर्डरका लागि ह्वाट्सएप — हरेक निर्णय आधा जानकारीमा हुन्छ। नेपालबिजले दिनभरको काम एकै ठाउँमा चलाउँछ, अनि दिन सकिँदा हिसाब मिल्छ।',
+  'landing.whyDesc': 'स्प्रेडसिट, छुट्टै पीओएस, उधारोको नोटबुक र अर्डरका लागि ह्वाट्सएप — हरेक निर्णय आधा जानकारीमा हुन्छ। खातालयले दिनभरको काम एकै ठाउँमा चलाउँछ, अनि दिन सकिँदा हिसाब मिल्छ।',
   'landing.platformEyebrow': 'प्लेटफर्म',
   'landing.platformTitle': 'दिनभरलाई चाहिने सबै, एकै ठाउँमा।',
   'landing.platformDesc': 'पाँच जोडिएका भागले एउटै डाटाबेस, एउटै अडिट लग र एउटै नियम साझा गर्छन्।',

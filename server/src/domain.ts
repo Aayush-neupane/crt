@@ -284,7 +284,7 @@ export function createPaymentIntent(
   const id = newId('pi')
   const reference = `NB${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`
   const payload = {
-    qr: `NEPALBIZ|${input.method.toUpperCase()}|${org.name}|${input.amount.toFixed(2)}|${reference}`,
+    qr: `KHATALAYA|${input.method.toUpperCase()}|${org.name}|${input.amount.toFixed(2)}|${reference}`,
     expiresAt: new Date(Date.now() + 15 * 60000).toISOString(),
   }
   run(

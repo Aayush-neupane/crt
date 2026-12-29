@@ -30,9 +30,9 @@ function makeClient(app: ReturnType<typeof createApp>): TestClient {
       })
       const setCookie = res.headers.get('set-cookie')
       if (setCookie) {
-        const match = setCookie.match(/nb_session=([^;]*)/)
+        const match = setCookie.match(/kh_session=([^;]*)/)
         if (match) {
-          cookie = match[1] ? `nb_session=${match[1]}` : ''
+          cookie = match[1] ? `kh_session=${match[1]}` : ''
         }
       }
       let parsed: Json = {}
@@ -308,7 +308,7 @@ describe('API: POS, stock, payments and sync', () => {
     expect(intentRes.status).toBe(201)
     const intent = intentRes.body.data.intent
     expect(intent.reference).toMatch(/^NB/)
-    expect(intent.qr).toContain('NEPALBIZ|FONEPAY')
+    expect(intent.qr).toContain('KHATALAYA|FONEPAY')
 
     const saleBlocked = await client.call('POST', '/sales', {
       lines: [{ itemId: item.id, qty: 1 }],
@@ -324,7 +324,7 @@ describe('API: POS, stock, payments and sync', () => {
     const payload = JSON.stringify({ reference: intent.reference, status: 'paid', amount })
     const badHook = await ctx.app.request('/api/v1/webhooks/payments/fonepay', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-nb-signature': 'bad' },
+      headers: { 'content-type': 'application/json', 'x-kh-signature': 'bad' },
       body: payload,
     })
     expect(badHook.status).toBe(401)
@@ -332,7 +332,7 @@ describe('API: POS, stock, payments and sync', () => {
     const sig = createHmac('sha256', 'test-webhook-secret').update(payload).digest('hex')
     const goodHook = await ctx.app.request('/api/v1/webhooks/payments/fonepay', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-nb-signature': sig },
+      headers: { 'content-type': 'application/json', 'x-kh-signature': sig },
       body: payload,
     })
     expect(goodHook.status).toBe(200)

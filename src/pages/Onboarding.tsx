@@ -51,7 +51,7 @@ export default function Onboarding() {
     <div className="relative min-h-screen bg-paper text-ink">
       <header className="border-b border-line">
         <div className="marketing-wrap flex h-[68px] items-center justify-between gap-4">
-          <Link to="/" className="focus-ring rounded-lg" aria-label="NepalBiz OS home">
+          <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya home">
             <Logo />
           </Link>
           <div className="flex items-center gap-3">

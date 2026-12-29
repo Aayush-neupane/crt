@@ -37,7 +37,7 @@ export interface AppVariables {
 
 export type AppEnv = { Variables: AppVariables }
 
-export const SESSION_COOKIE = 'nb_session'
+export const SESSION_COOKIE = 'kh_session'
 
 export async function hashPassword(password: string, rounds: number) {
   return bcrypt.hash(password, rounds)

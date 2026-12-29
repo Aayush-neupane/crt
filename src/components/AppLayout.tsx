@@ -134,7 +134,7 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
   const sidebarBody = (
     <div className="app-sidebar-scroll flex h-full flex-col overflow-y-auto px-3 pb-3 pt-5">
       <div className="flex items-center justify-between px-2">
-        <Link to="/" className="focus-ring rounded-lg" aria-label="NepalBiz OS">
+        <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya">
           <Logo tone="sidebar" />
         </Link>
         <button

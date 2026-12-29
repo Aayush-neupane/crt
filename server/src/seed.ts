@@ -256,7 +256,7 @@ export function cleanupDemoOrganizations(db: Db, retentionHours: number) {
     .all(cutoff) as { id: string }[]
   for (const row of expired) deleteOrganization(db, row.id)
   if (expired.length > 0) {
-    db.prepare('DELETE FROM users WHERE id NOT IN (SELECT user_id FROM org_members) AND email LIKE ?').run('demo+%@nepalbiz.os')
+    db.prepare('DELETE FROM users WHERE id NOT IN (SELECT user_id FROM org_members) AND email LIKE ?').run('demo+%@khatalaya.app')
   }
   return expired.length
 }

@@ -109,7 +109,7 @@ export function authRoutes({ db, config }: Deps) {
     if (!parsed.success) throw badRequest('Invalid demo request.', 'VALIDATION_ERROR')
     const vertical = parsed.data.vertical ?? VERTICAL_IDS[Math.floor(Math.random() * VERTICAL_IDS.length)]
     const userId = newId('usr')
-    const email = `demo+${randomToken(6).toLowerCase()}@nepalbiz.os`
+    const email = `demo+${randomToken(6).toLowerCase()}@khatalaya.app`
     const hash = await hashPassword(randomToken(12), config.bcryptRounds)
     const now = nowIso()
     run(db, 'INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)', userId, email, 'Demo Owner', hash, now)

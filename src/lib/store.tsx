@@ -41,8 +41,8 @@ import type {
 } from './types'
 import { VERTICALS, type VerticalConfig } from './verticals'
 
-const CACHE_KEY = 'nepalbiz-cache-v2'
-const QUEUE_KEY = 'nepalbiz-queue-v2'
+const CACHE_KEY = 'khatalaya-cache-v1'
+const QUEUE_KEY = 'khatalaya-queue-v1'
 
 export interface Toast {
   id: string

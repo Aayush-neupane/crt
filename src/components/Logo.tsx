@@ -1,5 +1,35 @@
 import { cn } from '../lib/format'
 
+export function LogoMark({
+  className,
+  tone = 'default',
+  showDot = true,
+}: {
+  className?: string
+  tone?: 'default' | 'sidebar' | 'light'
+  showDot?: boolean
+}) {
+  const tile = tone === 'sidebar' ? '#F4B942' : tone === 'light' ? '#FBFAF6' : 'var(--brand)'
+  const ink = tone === 'sidebar' ? '#11141C' : tone === 'light' ? '#1E3A8A' : '#FBFAF6'
+  const dot = tone === 'sidebar' ? '#1E3A8A' : '#F4B942'
+  return (
+    <svg viewBox="0 0 40 40" className={cn('size-8 shrink-0', className)} aria-hidden="true">
+      <rect width="40" height="40" rx="10" fill={tile} />
+      <path
+        d="M9.6 18.1 20 9.4l10.4 8.7"
+        fill="none"
+        stroke={ink}
+        strokeWidth="2.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path d="M11.1 21.7c3.1-1.15 6-.75 8.9 1v9.1c-2.9-1.75-5.8-2.15-8.9-1z" fill={ink} />
+      <path d="M28.9 21.7c-3.1-1.15-6-.75-8.9 1v9.1c2.9-1.75 5.8-2.15 8.9-1z" fill={ink} fillOpacity="0.78" />
+      {showDot && <circle cx="20" cy="18.2" r="1.9" fill={dot} />}
+    </svg>
+  )
+}
+
 export function Logo({
   className,
   markOnly = false,
@@ -8,34 +38,21 @@ export function Logo({
 }: {
   className?: string
   markOnly?: boolean
-  tone?: 'default' | 'sidebar'
+  tone?: 'default' | 'sidebar' | 'light'
   showDot?: boolean
 }) {
   const sidebar = tone === 'sidebar'
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
-      <span
-        className={cn(
-          'relative grid size-8 shrink-0 place-items-center rounded-[9px]',
-          sidebar ? 'bg-lime text-lime-ink' : 'bg-brand text-[#F8F7F2]',
-        )}
-      >
-        <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true">
-          <path d="M5.5 18.5V5.5h2.9l7.2 8.3V5.5h2.9v13h-2.9l-7.2-8.3v8.3z" fill="currentColor" />
-        </svg>
-        {showDot && <span className="absolute right-[5px] top-[5px] size-1.5 rounded-full bg-lime" />}
-      </span>
+      <LogoMark tone={tone} showDot={showDot} />
       {!markOnly && (
         <span
           className={cn(
-            'font-sans text-[1.02rem] font-semibold tracking-[-0.035em]',
-            sidebar ? 'text-sidebar-ink' : 'text-ink',
+            'font-display text-[1.32rem] font-medium leading-none tracking-[-0.025em]',
+            sidebar ? 'text-sidebar-ink' : tone === 'light' ? 'text-[#FBFAF6]' : 'text-ink',
           )}
         >
-          NepalBiz
-          <span className={cn('ml-1 font-mono text-[9px] font-medium uppercase tracking-[0.14em]', sidebar ? 'text-lime' : 'text-muted')}>
-            OS
-          </span>
+          Khatalaya
         </span>
       )}
     </span>

@@ -133,7 +133,7 @@ export default function Signup() {
           {!busy && <ArrowRight className="size-4" />}
         </Button>
         <p className="text-center text-[11px] leading-relaxed text-muted">
-          By continuing you agree to keep your login safe. NepalBiz never stores card details.
+          By continuing you agree to keep your login safe. Khatalaya never stores card details.
         </p>
       </form>
     </AuthShell>

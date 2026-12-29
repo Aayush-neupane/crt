@@ -120,7 +120,7 @@ export function ReceiptContent({ invoice, state }: { invoice: Invoice; state: Wo
 
       <div className="mt-3 text-center text-[10px] leading-relaxed">
         <div className="font-medium">{state.settings.receiptFooter}</div>
-        <div className="mt-1 text-[8.5px] text-[#7d8b82]">Powered by NepalBiz OS</div>
+        <div className="mt-1 text-[8.5px] text-[#7d8b82]">Powered by Khatalaya</div>
       </div>
     </div>
   )

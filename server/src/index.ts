@@ -17,8 +17,8 @@ const server = serve(
     hostname: process.env.HOST ?? '0.0.0.0',
   },
   (info) => {
-    console.log(`[nepalbiz] API listening on http://localhost:${info.port} (${config.nodeEnv})`)
-    if (config.serveStatic) console.log(`[nepalbiz] serving static app from ${config.staticRoot}`)
+    console.log(`[khatalaya] API listening on http://localhost:${info.port} (${config.nodeEnv})`)
+    if (config.serveStatic) console.log(`[khatalaya] serving static app from ${config.staticRoot}`)
   },
 )
 
@@ -26,7 +26,7 @@ let shuttingDown = false
 function shutdown(signal: string) {
   if (shuttingDown) return
   shuttingDown = true
-  console.log(`[nepalbiz] ${signal} received, shutting down`)
+  console.log(`[khatalaya] ${signal} received, shutting down`)
   clearInterval(cleanupTimer)
   server.close(() => {
     try {

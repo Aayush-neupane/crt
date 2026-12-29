@@ -30,7 +30,7 @@ export function loadConfig(env: EnvMap = process.env): Config {
     .split(',')
     .map((x) => x.trim())
     .filter(Boolean)
-  const dbPath = env.DATABASE_PATH ?? path.resolve(process.cwd(), 'data', 'nepalbiz.db')
+  const dbPath = env.DATABASE_PATH ?? path.resolve(process.cwd(), 'data', 'khatalaya.db')
   const cookieSecure =
     env.COOKIE_SECURE !== undefined
       ? env.COOKIE_SECURE === 'true'

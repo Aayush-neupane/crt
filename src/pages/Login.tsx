@@ -114,7 +114,7 @@ export default function Login() {
       description="Sign in to open your workspace, or jump straight into a seeded demo business."
       footer={
         <>
-          New to NepalBiz?{' '}
+          New to Khatalaya?{' '}
           <Link to="/signup" className="font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink">
             Create an account
           </Link>
