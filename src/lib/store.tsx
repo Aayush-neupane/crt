@@ -186,6 +186,9 @@ interface StoreValue {
   renewMembership: (customerId: string, days?: number) => Promise<boolean>
   addStaff: (input: { name: string; role: string; phone: string; salary: number; shift: 'Morning' | 'Evening' | 'Full day'; branchId?: string }) => Promise<boolean>
   toggleAttendance: (staffId: string) => Promise<boolean>
+  addLeave: (input: { staffId: string; type: 'sick' | 'annual' | 'unpaid' | 'other'; startDate: string; endDate: string; reason?: string }) => Promise<boolean>
+  setLeaveStatus: (id: string, status: 'approved' | 'rejected' | 'pending') => Promise<boolean>
+  runPayroll: (month: string, workingDays?: number, prorate?: boolean) => Promise<{ count: number; totalNet: number; totalCost: number } | null>
   addExpense: (input: { category: string; description: string; amount: number; paymentMethod: Expense['paymentMethod']; branchId?: string }) => Promise<boolean>
   syncCbmsNow: () => Promise<void>
   saveOrg: (input: { name?: string; panVat?: string; phone?: string; email?: string; address?: string }) => Promise<boolean>
@@ -949,6 +952,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [runApi],
   )
 
+  const addLeave = useCallback(
+    async (input: { staffId: string; type: 'sick' | 'annual' | 'unpaid' | 'other'; startDate: string; endDate: string; reason?: string }) => {
+      const res = await runApi(() => apiPost<SnapshotResponse>('/staff/leave', input), 'Leave request recorded.')
+      return Boolean(res)
+    },
+    [runApi],
+  )
+
+  const setLeaveStatus = useCallback(
+    async (id: string, status: 'approved' | 'rejected' | 'pending') => {
+      const res = await runApi(() => apiPatch<SnapshotResponse>(`/staff/leave/${id}`, { status }))
+      if (res && status !== 'pending') toast(`Leave ${status}.`, 'success')
+      return Boolean(res)
+    },
+    [runApi, toast],
+  )
+
+  const runPayroll = useCallback(
+    async (month: string, workingDays = 26, prorate = false) => {
+      const res = await runApi(() => apiPost<SnapshotResponse & { payroll: { count: number; totalNet: number; totalCost: number } }>('/staff/payroll/run', { month, workingDays, prorate }))
+      if (res) toast(`Payroll saved for ${month}: ${res.payroll.count} payslips, ${res.payroll.totalNet.toLocaleString('en-IN')} net.`, 'success')
+      return res ? res.payroll : null
+    },
+    [runApi, toast],
+  )
+
   const addExpense = useCallback(
     async (input: { category: string; description: string; amount: number; paymentMethod: Expense['paymentMethod']; branchId?: string }) => {
       const res = await runApi(() => apiPost<SnapshotResponse>('/expenses', input), 'Expense recorded.')
@@ -1032,6 +1061,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       renewMembership,
       addStaff,
       toggleAttendance,
+      addLeave,
+      setLeaveStatus,
+      runPayroll,
       addExpense,
       syncCbmsNow,
       saveOrg,
@@ -1042,7 +1074,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       createWorkspace, resetWorkspace, refreshWorkspace, setBranch, setOffline, toggleTheme, setLang, setSettings, sale,
       createPaymentIntent, simulatePaymentIntent, updateKds, holdOrder, dropHeldOrder, updateTable, updateRoomStatus, addBooking,
       setBookingStatus, adjustStock, receivePurchase, paySupplier, addItem, updateItem, deleteItem, addCustomer,
-      recordCreditPayment, sendReminder, renewMembership, addStaff, toggleAttendance, addExpense, syncCbmsNow, saveOrg, addBranch,
+      recordCreditPayment, sendReminder, renewMembership, addStaff, toggleAttendance, addLeave, setLeaveStatus, runPayroll, addExpense, syncCbmsNow, saveOrg, addBranch,
     ],
   )
 

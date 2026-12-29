@@ -1,6 +1,8 @@
 import type {
   Attendance,
   AuditLog,
+  LeaveRequest,
+  Payslip,
   Booking,
   Branch,
   CreditPayment,
@@ -150,6 +152,33 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     date: r.date,
     clockIn: opt(r.clock_in),
     clockOut: opt(r.clock_out),
+  }))
+
+  const leaveRequests: LeaveRequest[] = all<Row>(db, 'SELECT * FROM leave_requests WHERE org_id = ? ORDER BY created_at DESC, rowid DESC', orgId).map((r) => ({
+    id: r.id,
+    staffId: r.staff_id,
+    type: r.type,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    days: Number(r.days),
+    reason: opt(r.reason),
+    status: r.status,
+    createdAt: r.created_at,
+    decidedAt: opt(r.decided_at),
+  }))
+
+  const payslips: Payslip[] = all<Row>(db, 'SELECT * FROM payslips WHERE org_id = ? ORDER BY month DESC, rowid DESC', orgId).map((r) => ({
+    id: r.id,
+    staffId: r.staff_id,
+    month: r.month,
+    gross: Number(r.gross),
+    ssfEmployee: Number(r.ssf_employee),
+    ssfEmployer: Number(r.ssf_employer),
+    tax: Number(r.tax),
+    net: Number(r.net),
+    presentDays: Number(r.present_days),
+    workingDays: Number(r.working_days),
+    createdAt: r.created_at,
   }))
 
   const linesByInvoice = new Map<string, InvoiceLine[]>()
@@ -303,6 +332,8 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     suppliers,
     staff,
     attendance,
+    leaveRequests,
+    payslips,
     invoices,
     purchases,
     expenses,

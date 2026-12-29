@@ -769,6 +769,8 @@ export function buildSeed(
     suppliers: bundle.suppliers,
     staff: bundle.staff,
     attendance,
+    leaveRequests: [],
+    payslips: [],
     invoices,
     purchases,
     expenses,

@@ -257,6 +257,33 @@ export interface CreditPayment {
   method: 'cash' | 'fonepay' | 'bank'
 }
 
+export interface LeaveRequest {
+  id: string
+  staffId: string
+  type: 'sick' | 'annual' | 'unpaid' | 'other'
+  startDate: string
+  endDate: string
+  days: number
+  reason?: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: string
+  decidedAt?: string
+}
+
+export interface Payslip {
+  id: string
+  staffId: string
+  month: string
+  gross: number
+  ssfEmployee: number
+  ssfEmployer: number
+  tax: number
+  net: number
+  presentDays: number
+  workingDays: number
+  createdAt: string
+}
+
 export interface AuditLog {
   id: string
   at: string
@@ -288,6 +315,8 @@ export interface WorkspaceState {
   suppliers: Supplier[]
   staff: Staff[]
   attendance: Attendance[]
+  leaveRequests: LeaveRequest[]
+  payslips: Payslip[]
   invoices: Invoice[]
   purchases: Purchase[]
   expenses: Expense[]

@@ -10,6 +10,7 @@ import {
   addBooking,
   addCustomer,
   addExpense,
+  addLeave,
   addStaff,
   adjustStock,
   createItem,
@@ -18,8 +19,10 @@ import {
   receivePurchase,
   recordCreditPayment,
   renewMembership,
+  runPayroll,
   sendReminder,
   setBookingStatus,
+  setLeaveStatus,
   toggleAttendance,
   updateItem,
   updateRoomStatus,
@@ -34,7 +37,10 @@ import {
   expenseSchema,
   itemSchema,
   itemUpdateSchema,
+  leaveCreateSchema,
+  leaveStatusSchema,
   membershipRenewSchema,
+  payrollRunSchema,
   purchaseSchema,
   reminderSchema,
   roomStatusSchema,
@@ -142,6 +148,27 @@ export function operationsRoutes({ db, config }: Deps) {
     const auth = orgAuth(c)
     const result = toggleAttendance(db, auth, c.req.param('id'))
     return snapshotResponse(c, db, auth.orgId, result)
+  })
+
+  app.post('/staff/leave', requireMember, requireRole(...PERMISSIONS.hr), async (c) => {
+    const auth = orgAuth(c)
+    const body = await parseBody(c, leaveCreateSchema)
+    const result = addLeave(db, auth, body)
+    return snapshotResponse(c, db, auth.orgId, result)
+  })
+
+  app.patch('/staff/leave/:id', requireMember, requireRole(...PERMISSIONS.hr), async (c) => {
+    const auth = orgAuth(c)
+    const body = await parseBody(c, leaveStatusSchema)
+    const result = setLeaveStatus(db, auth, c.req.param('id'), body.status)
+    return snapshotResponse(c, db, auth.orgId, result)
+  })
+
+  app.post('/staff/payroll/run', requireMember, requireRole(...PERMISSIONS.hr), async (c) => {
+    const auth = orgAuth(c)
+    const body = await parseBody(c, payrollRunSchema)
+    const payroll = runPayroll(db, auth, body)
+    return snapshotResponse(c, db, auth.orgId, { payroll })
   })
 
   /* Bookings, tables & rooms */

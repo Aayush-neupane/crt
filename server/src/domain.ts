@@ -1,4 +1,5 @@
 import { calcTotals, round2 } from '../../src/lib/calc'
+import { calcPayroll } from '../../src/lib/payroll'
 import type { CartLine } from '../../src/lib/calc'
 import { bsYear } from '../../src/lib/format'
 import type { PaymentMethod } from '../../src/lib/types'
@@ -790,6 +791,113 @@ export function toggleAttendance(db: Db, auth: OrgAuth, staffId: string) {
     return { state: 'out' }
   }
   return { state: 'unchanged' }
+}
+
+export interface LeaveInput {
+  staffId: string
+  type: 'sick' | 'annual' | 'unpaid' | 'other'
+  startDate: string
+  endDate: string
+  reason?: string
+}
+
+function leaveDays(startDate: string, endDate: string) {
+  const start = Date.parse(`${startDate}T00:00:00Z`)
+  const end = Date.parse(`${endDate}T00:00:00Z`)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) throw badRequest('Check the leave start and end dates.')
+  return Math.round((end - start) / 86400000) + 1
+}
+
+export function addLeave(db: Db, auth: OrgAuth, input: LeaveInput) {
+  const staff = get<Row>(db, 'SELECT id, name FROM staff WHERE org_id = ? AND id = ?', auth.orgId, input.staffId)
+  if (!staff) throw badRequest('Choose a staff member.')
+  const days = leaveDays(input.startDate, input.endDate)
+  if (days > 120) throw badRequest('Leave requests cannot exceed 120 days.')
+  const id = newId('lv')
+  run(
+    db,
+    `INSERT INTO leave_requests (org_id, id, staff_id, type, start_date, end_date, days, reason, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+    auth.orgId,
+    id,
+    input.staffId,
+    input.type,
+    input.startDate,
+    input.endDate,
+    days,
+    optionalText(input.reason),
+    nowIso(),
+  )
+  audit(db, auth, `Requested ${input.type} leave for ${staff.name} (${days} day${days === 1 ? '' : 's'})`, 'HR', { leaveId: id })
+  return { leaveId: id }
+}
+
+export function setLeaveStatus(db: Db, auth: OrgAuth, leaveId: string, status: 'approved' | 'rejected' | 'pending') {
+  const leave = get<Row>(
+    db,
+    `SELECT l.*, s.name AS staff_name FROM leave_requests l JOIN staff s ON s.id = l.staff_id AND s.org_id = l.org_id
+      WHERE l.org_id = ? AND l.id = ?`,
+    auth.orgId,
+    leaveId,
+  )
+  if (!leave) throw notFound('Leave request not found.')
+  run(
+    db,
+    'UPDATE leave_requests SET status = ?, decided_at = ? WHERE org_id = ? AND id = ?',
+    status,
+    status === 'pending' ? null : nowIso(),
+    auth.orgId,
+    leaveId,
+  )
+  audit(db, auth, `${status === 'pending' ? 'Reopened' : status === 'approved' ? 'Approved' : 'Rejected'} leave for ${leave.staff_name}`, 'HR', { leaveId })
+  return { status }
+}
+
+export function runPayroll(db: Db, auth: OrgAuth, input: { month: string; workingDays?: number; prorate?: boolean }) {
+  const workingDays = input.workingDays ?? 26
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw badRequest('Choose a payroll month (YYYY-MM).')
+  if (!(workingDays >= 1 && workingDays <= 31)) throw badRequest('Working days must be between 1 and 31.')
+  return transaction(db, () => {
+    const staff = db.prepare('SELECT * FROM staff WHERE org_id = ? ORDER BY rowid').all(auth.orgId) as Row[]
+    if (staff.length === 0) throw badRequest('Add staff before running payroll.')
+    const now = nowIso()
+    let totalNet = 0
+    let totalCost = 0
+    for (const member of staff) {
+      const present = get<Row>(
+        db,
+        `SELECT COUNT(DISTINCT date) AS present FROM attendance
+          WHERE org_id = ? AND staff_id = ? AND substr(date, 1, 7) = ? AND clock_in IS NOT NULL`,
+        auth.orgId,
+        member.id,
+        input.month,
+      )
+      const tracked = Number(present?.present ?? 0)
+      // Absence is not recorded in this workspace, so attendance only prorates when asked explicitly.
+      const presentDays = input.prorate && tracked > 0 ? Math.min(workingDays, tracked) : workingDays
+      const pay = calcPayroll(Number(member.salary), presentDays, workingDays, true)
+      const existing = get<Row>(db, 'SELECT id FROM payslips WHERE org_id = ? AND staff_id = ? AND month = ?', auth.orgId, member.id, input.month)
+      if (existing) {
+        run(
+          db,
+          `UPDATE payslips SET gross = ?, ssf_employee = ?, ssf_employer = ?, tax = ?, net = ?, present_days = ?, working_days = ?, created_at = ?
+            WHERE org_id = ? AND id = ?`,
+          pay.gross, pay.ssfEmployee, pay.ssfEmployer, pay.monthlyTax, pay.net, pay.presentDays, pay.workingDays, now, auth.orgId, existing.id,
+        )
+      } else {
+        run(
+          db,
+          `INSERT INTO payslips (org_id, id, staff_id, month, gross, ssf_employee, ssf_employer, tax, net, present_days, working_days, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          auth.orgId, newId('pay'), member.id, input.month, pay.gross, pay.ssfEmployee, pay.ssfEmployer, pay.monthlyTax, pay.net, pay.presentDays, pay.workingDays, now,
+        )
+      }
+      totalNet += pay.net
+      totalCost += pay.employerCost
+    }
+    audit(db, auth, `Ran payroll for ${input.month} (${staff.length} staff)`, 'Payroll', { month: input.month, totalNet: round2(totalNet) })
+    return { month: input.month, count: staff.length, totalNet: round2(totalNet), totalCost: round2(totalCost) }
+  })
 }
 
 /* --------------------------------- Bookings -------------------------------- */

@@ -256,6 +256,26 @@ export const staffCreateSchema = z.object({
   branchId: z.string().optional(),
 })
 
+export const leaveCreateSchema = z
+  .object({
+    staffId: z.string().min(1),
+    type: z.enum(['sick', 'annual', 'unpaid', 'other']).default('annual'),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.'),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.'),
+    reason: z.string().trim().max(160).optional(),
+  })
+  .refine((v) => v.endDate >= v.startDate, { message: 'End date must be on or after the start date.', path: ['endDate'] })
+
+export const leaveStatusSchema = z.object({
+  status: z.enum(['approved', 'rejected', 'pending']),
+})
+
+export const payrollRunSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM.'),
+  workingDays: z.number().int().min(1).max(31).optional(),
+  prorate: z.boolean().optional(),
+})
+
 export const expenseSchema = z.object({
   category: z.string().trim().min(1).max(40).default('General'),
   description: z.string().trim().min(1, 'Description is required.').max(120),

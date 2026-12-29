@@ -406,4 +406,42 @@ CREATE TABLE notifications (
 CREATE INDEX idx_notifications_org ON notifications(org_id, created_at);
 `,
   },
+  {
+    version: 4,
+    name: 'hr_leave_and_payroll',
+    sql: `
+CREATE TABLE leave_requests (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  staff_id TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'annual' CHECK(type IN ('sick','annual','unpaid','other')),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  days REAL NOT NULL DEFAULT 1,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  PRIMARY KEY (org_id, id)
+);
+CREATE INDEX idx_leave_staff ON leave_requests(org_id, staff_id, start_date);
+
+CREATE TABLE payslips (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  staff_id TEXT NOT NULL,
+  month TEXT NOT NULL,
+  gross REAL NOT NULL,
+  ssf_employee REAL NOT NULL,
+  ssf_employer REAL NOT NULL,
+  tax REAL NOT NULL,
+  net REAL NOT NULL,
+  present_days REAL NOT NULL,
+  working_days REAL NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, id),
+  UNIQUE (org_id, staff_id, month)
+);
+`,
+  },
 ]

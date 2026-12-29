@@ -722,3 +722,55 @@ describe('API: password reset, invites and reminders', () => {
     expect(rows.count).toBeGreaterThanOrEqual(1)
   })
 })
+
+
+describe('API: HR leave and statutory payroll', () => {
+  it('records and approves leave, then runs payroll once per month with upsert', async () => {
+    const ctx = setup()
+    const owner = ctx.client
+    const { snapshot } = await signupWithWorkspace(owner, 'salon')
+    const staff = snapshot.staff[0]
+
+    const created = await owner.call('POST', '/staff/leave', {
+      staffId: staff.id,
+      type: 'annual',
+      startDate: '2026-12-28',
+      endDate: '2026-12-30',
+      reason: 'Family function',
+    })
+    expect(created.status).toBe(200)
+    const leave = (created.body.data.snapshot as WorkspaceState).leaveRequests[0]
+    expect(leave.days).toBe(3)
+    expect(leave.status).toBe('pending')
+
+    const approved = await owner.call('PATCH', `/staff/leave/${leave.id}`, { status: 'approved' })
+    expect(approved.status).toBe(200)
+    expect((approved.body.data.snapshot as WorkspaceState).leaveRequests.find((l) => l.id === leave.id)!.status).toBe('approved')
+
+    const badRange = await owner.call('POST', '/staff/leave', {
+      staffId: staff.id,
+      type: 'sick',
+      startDate: '2026-12-30',
+      endDate: '2026-12-28',
+    })
+    expect(badRange.status).toBe(400)
+
+    const run = await owner.call('POST', '/staff/payroll/run', { month: '2026-12', workingDays: 26 })
+    expect(run.status).toBe(200)
+    expect(run.body.data.payroll.count).toBe(snapshot.staff.length)
+    expect(run.body.data.payroll.totalNet).toBeGreaterThan(0)
+    const payslips = (run.body.data.snapshot as WorkspaceState).payslips
+    expect(payslips).toHaveLength(snapshot.staff.length)
+    const slip = payslips.find((p) => p.staffId === staff.id)!
+    expect(slip.gross).toBe(staff.salary)
+    expect(slip.ssfEmployee).toBeGreaterThan(0)
+    expect(slip.tax).toBeGreaterThanOrEqual(0)
+
+    const rerun = await owner.call('POST', '/staff/payroll/run', { month: '2026-12', workingDays: 26 })
+    expect(rerun.status).toBe(200)
+    expect((rerun.body.data.snapshot as WorkspaceState).payslips).toHaveLength(snapshot.staff.length)
+
+    const badMonth = await owner.call('POST', '/staff/payroll/run', { month: '2026-13' })
+    expect(badMonth.status).toBe(400)
+  })
+})

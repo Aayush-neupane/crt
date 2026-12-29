@@ -10,6 +10,7 @@ import {
   syncOffline,
 } from './operations'
 import { buildSeed } from './seed'
+import { annualIncomeTax, calcPayroll } from './payroll'
 import { lowStockRows, membershipCounts, stockRows } from './selectors'
 import { VERTICAL_LIST } from './verticals'
 import type { VerticalId } from './types'
@@ -249,5 +250,35 @@ describe('sales, stock and credit operations', () => {
     const pending = s.invoices.filter((i) => !i.cbmsSynced).length
     expect(pending).toBeGreaterThan(0)
     expect(syncCbms(s).invoices.every((i) => i.cbmsSynced)).toBe(true)
+  })
+})
+
+
+describe('Nepal payroll estimate', () => {
+  it('deducts SSF 11% and applies FY 2082/83 slabs with the SSF first-band waiver', () => {
+    const pay = calcPayroll(50000, 26, 26, true)
+    expect(pay.gross).toBe(50000)
+    expect(pay.ssfEmployee).toBe(5500)
+    expect(pay.ssfEmployer).toBe(10000)
+    expect(pay.taxableAnnual).toBe(534000)
+    expect(pay.annualTax).toBe(3400)
+    expect(pay.monthlyTax).toBeCloseTo(283.33, 2)
+    expect(pay.net).toBeCloseTo(44216.67, 2)
+    expect(pay.employerCost).toBe(60000)
+  })
+
+  it('prorates by present days and handles higher slabs', () => {
+    const half = calcPayroll(50000, 13, 26, true)
+    expect(half.gross).toBe(25000)
+    expect(half.ssfEmployee).toBe(2750)
+    expect(half.monthlyTax).toBe(0)
+    expect(half.net).toBe(22250)
+    // 1,50,000/month -> annual taxable 16,02,000: 0 + 20k + 60k + 6.02L*30% = 2,60,600
+    const senior = calcPayroll(150000, 26, 26, true)
+    expect(senior.taxableAnnual).toBe(1602000)
+    expect(senior.annualTax).toBe(260600)
+    // Without SSF the first 5L is taxed at 1%
+    expect(annualIncomeTax(600000, false)).toBe(15000)
+    expect(annualIncomeTax(600000, true)).toBe(10000)
   })
 })
