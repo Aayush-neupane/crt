@@ -29,7 +29,6 @@ import {
 } from '../components/ui'
 import { cn, formatDate, formatDateTime, npr, PAYMENT_SHORT, percentage } from '../lib/format'
 import { translate } from '../lib/i18n'
-import { addExpense } from '../lib/operations'
 import {
   branchName,
   categoryMix,
@@ -54,7 +53,7 @@ const PERIOD_LABELS: Record<Period, string> = { today: 'Today', '7d': 'Last 7 da
 const EXPENSE_CATEGORIES = ['Rent', 'Utilities', 'Salaries', 'Supplies', 'Marketing', 'Maintenance', 'Other']
 
 export default function Accounting() {
-  const { state, vertical, mutate } = useWorkspace()
+  const { state, vertical, addExpense } = useWorkspace()
   const [tab, setTab] = useState<Tab>('overview')
   const [period, setPeriod] = useState<Period>('30d')
   const [expenseOpen, setExpenseOpen] = useState(false)
@@ -77,20 +76,16 @@ export default function Accounting() {
     setExpenseOpen(true)
   }
 
-  const saveExpense = () => {
+  const saveExpense = async () => {
     const amount = Number(expAmount)
-    const next = mutate((s) =>
-      addExpense(s, {
-        category: expCategory,
-        description: expDescription,
-        amount,
-        paymentMethod: expMethod,
-        branchId: branch === 'all' ? state.branches[0].id : branch,
-      }),
-    )
-    if (next) {
-      setExpenseOpen(false)
-    }
+    const ok = await addExpense({
+      category: expCategory,
+      description: expDescription,
+      amount,
+      paymentMethod: expMethod,
+      branchId: branch === 'all' ? state.branches[0].id : branch,
+    })
+    if (ok) setExpenseOpen(false)
   }
 
   const tabs: { value: Tab; label: string }[] = [
@@ -143,7 +138,7 @@ export default function Accounting() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setExpenseOpen(false)}>Cancel</Button>
-            <Button onClick={saveExpense} disabled={!expDescription.trim() || !(Number(expAmount) > 0)}>Save expense</Button>
+            <Button onClick={() => void saveExpense()} disabled={!expDescription.trim() || !(Number(expAmount) > 0)}>Save expense</Button>
           </>
         }
       >

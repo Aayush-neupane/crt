@@ -26,7 +26,6 @@ import {
 } from '../components/ui'
 import { cn, formatDateTime, formatDate, npr, nprCompact } from '../lib/format'
 import { translate } from '../lib/i18n'
-import { adjustStock, receivePurchase } from '../lib/operations'
 import {
   branchName,
   expiryStatus,
@@ -37,12 +36,12 @@ import {
   type StockRow,
 } from '../lib/selectors'
 import { useWorkspace } from '../lib/store'
-import type { PurchaseLine } from '../lib/types'
+import type { PurchaseLine, Supplier } from '../lib/types'
 
 type Filter = 'all' | 'low' | 'expiry'
 
 export default function Inventory() {
-  const { state, vertical, mutate, toast } = useWorkspace()
+  const { state, vertical, adjustStock, receivePurchase, paySupplier, setSettings, toast } = useWorkspace()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [adjusting, setAdjusting] = useState<StockRow | null>(null)
@@ -57,6 +56,9 @@ export default function Inventory() {
   const [unitCost, setUnitCost] = useState('')
   const [purchaseStatus, setPurchaseStatus] = useState<'paid' | 'credit'>('paid')
   const [purchaseDraft, setPurchaseDraft] = useState<PurchaseLine[]>([])
+  const [payingSupplier, setPayingSupplier] = useState<Supplier | null>(null)
+  const [payAmount, setPayAmount] = useState('')
+  const [payMethod, setPayMethod] = useState<'cash' | 'bank' | 'fonepay'>('cash')
 
   const rows = useMemo(() => (state ? stockRows(state) : []), [state])
   if (!state || !vertical) return null
@@ -88,7 +90,7 @@ export default function Inventory() {
     setAdjustNote('')
   }
 
-  const submitAdjust = () => {
+  const submitAdjust = async () => {
     if (!adjusting) return
     const qty = Number(adjustQty)
     if (!Number.isFinite(qty) || qty <= 0) {
@@ -98,11 +100,8 @@ export default function Inventory() {
     const delta = adjustMode === 'add' ? qty : -qty
     const type = adjustMode === 'waste' ? 'waste' : 'adjustment'
     const note = adjustNote.trim() || (adjustMode === 'waste' ? 'Wastage logged' : 'Stock count adjustment')
-    const next = mutate((s) => adjustStock(s, adjusting.id, delta, type, note))
-    if (next) {
-      toast(`${adjusting.name} stock ${adjustMode === 'add' ? 'increased' : 'reduced'} by ${qty} ${adjusting.unit}.`, 'success')
-      setAdjusting(null)
-    }
+    const ok = await adjustStock(adjusting.id, delta, type, note)
+    if (ok) setAdjusting(null)
   }
 
   const openPurchase = (row?: StockRow) => {
@@ -134,25 +133,34 @@ export default function Inventory() {
     setPurchaseQty('5')
   }
 
-  const submitPurchase = () => {
+  const submitPurchase = async () => {
     if (purchaseDraft.length === 0) {
       toast('Add at least one line to the purchase.', 'error')
       return
     }
-    let poNumber = ''
-    const next = mutate((s) => {
-      const result = receivePurchase(s, {
-        supplierId,
-        lines: purchaseDraft,
-        paymentStatus: purchaseStatus,
-        branchId: state.currentBranchId === 'all' ? state.branches[0].id : state.currentBranchId,
-      })
-      poNumber = result.purchase.number
-      return result.state
+    const result = await receivePurchase({
+      supplierId,
+      lines: purchaseDraft.map((l) => ({ refId: l.refId, qty: l.qty, cost: l.cost })),
+      paymentStatus: purchaseStatus,
+      branchId: state.currentBranchId === 'all' ? state.branches[0].id : state.currentBranchId,
     })
-    if (next) {
-      toast(`${poNumber} received — ${purchaseDraft.reduce((s, l) => s + l.qty, 0)} units added to stock.`, 'success')
+    if (result) {
+      toast(`${result.number} received — ${purchaseDraft.reduce((s, l) => s + l.qty, 0)} units added to stock.`, 'success')
       setPurchaseOpen(false)
+    }
+  }
+
+  const submitSupplierPay = async () => {
+    if (!payingSupplier) return
+    const amount = Number(payAmount)
+    if (!(amount > 0)) {
+      toast('Enter a payment amount greater than zero.', 'error')
+      return
+    }
+    const ok = await paySupplier(payingSupplier.id, amount, payMethod)
+    if (ok) {
+      setPayingSupplier(null)
+      setPayAmount('')
     }
   }
 
@@ -339,9 +347,24 @@ export default function Inventory() {
                     <div className="truncate text-xs font-medium text-ink">{sup.name}</div>
                     <div className="truncate text-[10px] text-muted">{sup.category} · {sup.phone}</div>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <div className="num text-xs font-semibold text-ink">{npr(sup.balance)}</div>
-                    <div className="text-[10px] text-muted">payable</div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="text-right">
+                      <div className="num text-xs font-semibold text-ink">{npr(sup.balance)}</div>
+                      <div className="text-[10px] text-muted">payable</div>
+                    </div>
+                    {sup.balance > 0 && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setPayingSupplier(sup)
+                          setPayAmount(String(Math.round(sup.balance)))
+                          setPayMethod('cash')
+                        }}
+                      >
+                        Pay
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -384,7 +407,7 @@ export default function Inventory() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setAdjusting(null)}>Cancel</Button>
-            <Button onClick={submitAdjust}>Apply adjustment</Button>
+            <Button onClick={() => void submitAdjust()}>Apply adjustment</Button>
           </>
         }
       >
@@ -431,7 +454,7 @@ export default function Inventory() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setPurchaseOpen(false)}>Cancel</Button>
-            <Button onClick={submitPurchase} disabled={purchaseDraft.length === 0 || !supplierId}>
+            <Button onClick={() => void submitPurchase()} disabled={purchaseDraft.length === 0 || !supplierId}>
               Receive {purchaseDraft.length > 0 ? `${npr(draftTotal + draftVat)}` : 'purchase'}
             </Button>
           </>
@@ -521,8 +544,35 @@ export default function Inventory() {
 
           <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-xs">
             <span className="text-muted">Low stock alert on receipts &amp; dashboard</span>
-            <Toggle checked={state.settings.lowStockAlerts} onChange={(v) => mutate((s) => ({ ...s, settings: { ...s.settings, lowStockAlerts: v } }))} label="Low stock alerts" />
+            <Toggle checked={state.settings.lowStockAlerts} onChange={(v) => void setSettings({ lowStockAlerts: v })} label="Low stock alerts" />
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(payingSupplier)}
+        onClose={() => setPayingSupplier(null)}
+        title={`Pay supplier · ${payingSupplier?.name ?? ''}`}
+        subtitle={payingSupplier ? `Outstanding payable: ${npr(payingSupplier.balance)}` : undefined}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPayingSupplier(null)}>Cancel</Button>
+            <Button onClick={() => void submitSupplierPay()} disabled={!(Number(payAmount) > 0)}>Record payment</Button>
+          </>
+        }
+      >
+        <div className="space-y-3.5">
+          <Field label="Amount (NPR)">
+            <Input type="number" min={0} value={payAmount} onChange={(e) => setPayAmount(e.target.value)} />
+          </Field>
+          <Field label="Paid from">
+            <Select value={payMethod} onChange={(e) => setPayMethod(e.target.value as 'cash' | 'bank' | 'fonepay')}>
+              <option value="cash">Cash</option>
+              <option value="bank">Bank transfer</option>
+              <option value="fonepay">FonePay</option>
+            </Select>
+          </Field>
         </div>
       </Modal>
     </div>

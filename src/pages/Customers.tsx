@@ -27,7 +27,6 @@ import {
 } from '../components/ui'
 import { cn, formatDate, formatDateTime, npr, PAYMENT_SHORT } from '../lib/format'
 import { translate } from '../lib/i18n'
-import { addCustomer, recordCreditPayment, sendReminder } from '../lib/operations'
 import { creditLedger, customerStats, membershipCounts } from '../lib/selectors'
 import { useWorkspace } from '../lib/store'
 import type { Customer } from '../lib/types'
@@ -35,7 +34,7 @@ import type { Customer } from '../lib/types'
 type Filter = 'all' | 'udhaaro' | 'loyal' | 'members'
 
 export default function Customers() {
-  const { state, vertical, mutate, toast } = useWorkspace()
+  const { state, vertical, addCustomer, recordCreditPayment, sendReminder, renewMembership, toast } = useWorkspace()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -80,38 +79,42 @@ export default function Customers() {
     setAddOpen(true)
   }
 
-  const saveCustomer = () => {
-    const next = mutate(
-      (s) =>
-        addCustomer(s, {
-          name,
-          phone,
-          email,
-          address,
-          creditLimit: Number(creditLimit) || 0,
-          tags: tags
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        }).state,
-      `${name.trim() || 'Customer'} added.`,
-    )
-    if (next) setAddOpen(false)
+  const saveCustomer = async () => {
+    if (!name.trim() || !phone.trim()) {
+      toast('Name and phone are required.', 'error')
+      return
+    }
+    const ok = await addCustomer({
+      name,
+      phone,
+      email: email.trim() || undefined,
+      address: address.trim() || undefined,
+      creditLimit: Number(creditLimit) || 0,
+      tags: tags
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    })
+    if (ok) setAddOpen(false)
   }
 
-  const submitPayment = () => {
+  const submitPayment = async () => {
     if (!selected) return
     const amount = Number(payAmount)
-    const next = mutate((s) => recordCreditPayment(s, { customerId: selected.id, amount, method: payMethod }))
-    if (next) {
-      toast(`${npr(amount)} received from ${selected.name}.`, 'success')
-      setPayAmount('')
+    if (!(amount > 0)) {
+      toast('Enter a payment amount greater than zero.', 'error')
+      return
     }
+    const ok = await recordCreditPayment(selected.id, amount, payMethod)
+    if (ok) setPayAmount('')
   }
 
-  const reminder = (c: Customer) => {
-    const next = mutate((s) => sendReminder(s, c.id))
-    if (next) toast(`WhatsApp reminder queued for ${c.name} (demo).`, 'success')
+  const reminder = async (c: Customer) => {
+    await sendReminder(c.id)
+  }
+
+  const renew = async (c: Customer) => {
+    await renewMembership(c.id, 30)
   }
 
   const ledger = selected ? creditLedger(state, selected.id) : []
@@ -241,7 +244,7 @@ export default function Customers() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={saveCustomer} disabled={!name.trim() || !phone.trim()}>Save customer</Button>
+            <Button onClick={() => void saveCustomer()} disabled={!name.trim() || !phone.trim()}>Save customer</Button>
           </>
         }
       >
@@ -323,9 +326,12 @@ export default function Customers() {
                   <div className="text-xs font-semibold text-ink">{selected.membership.plan}</div>
                   <div className="mt-0.5 text-[11px] text-muted">Expires {formatDate(selected.membership.expiresAt)}</div>
                 </div>
-                <Badge tone={selected.membership.status === 'active' ? 'success' : selected.membership.status === 'expiring' ? 'warn' : 'danger'}>
-                  {selected.membership.status}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge tone={selected.membership.status === 'active' ? 'success' : selected.membership.status === 'expiring' ? 'warn' : 'danger'}>
+                    {selected.membership.status}
+                  </Badge>
+                  <Button size="sm" variant="secondary" onClick={() => void renew(selected)}>Renew +30d</Button>
+                </div>
               </div>
             )}
 
@@ -342,7 +348,7 @@ export default function Customers() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="secondary" disabled={selected.creditBalance <= 0} onClick={() => reminder(selected)}>
+                  <Button size="sm" variant="secondary" disabled={selected.creditBalance <= 0} onClick={() => void reminder(selected)}>
                     <MessageCircle className="size-3.5" /> Remind
                   </Button>
                 </div>
@@ -363,7 +369,7 @@ export default function Customers() {
                       <option value="bank">Bank</option>
                     </Select>
                   </Field>
-                  <Button onClick={submitPayment} disabled={!(Number(payAmount) > 0)} className="h-10">
+                  <Button onClick={() => void submitPayment()} disabled={!(Number(payAmount) > 0)} className="h-10">
                     <Send className="size-3.5" /> Receive
                   </Button>
                 </div>

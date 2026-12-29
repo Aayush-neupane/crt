@@ -6,6 +6,7 @@ import {
   Clock,
   CreditCard,
   HandCoins,
+  Loader2,
   Minus,
   PauseCircle,
   Plus,
@@ -24,10 +25,12 @@ import { calcTotals, round2 } from '../lib/calc'
 import type { CartLine } from '../lib/calc'
 import { cn, npr, PAYMENT_SHORT } from '../lib/format'
 import { translate } from '../lib/i18n'
-import { dropHeldOrder, holdOrder, updateTable } from '../lib/operations'
+import type { PaymentIntent } from '../lib/api'
 import { useWorkspace } from '../lib/store'
 import type { HeldOrder, Invoice, PaymentMethod } from '../lib/types'
 import { PAYMENT_OPTIONS } from '../lib/verticals'
+
+const DIGITAL_METHODS: PaymentMethod[] = ['fonepay', 'esewa', 'khalti', 'card']
 
 const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
   cash: Banknote,
@@ -39,7 +42,7 @@ const METHOD_ICONS: Record<PaymentMethod, typeof Banknote> = {
 }
 
 export default function PosPage() {
-  const { state, vertical, sale, mutate, toast, setBranch } = useWorkspace()
+  const { state, vertical, sale, createPaymentIntent, simulatePaymentIntent, holdOrder, dropHeldOrder, toast, setBranch, pendingCount } = useWorkspace()
   const [searchParams] = useSearchParams()
 
   const paramTable = searchParams.get('table')
@@ -59,6 +62,9 @@ export default function PosPage() {
   const [discountType, setDiscountType] = useState<'percent' | 'amount'>('percent')
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(firstMethod)
   const [qrOpen, setQrOpen] = useState(false)
+  const [intent, setIntent] = useState<PaymentIntent | null>(null)
+  const [processing, setProcessing] = useState(false)
+  const [paying, setPaying] = useState(false)
   const [receipt, setReceipt] = useState<Invoice | null>(null)
 
   useEffect(() => {
@@ -123,8 +129,10 @@ export default function PosPage() {
     setOrderType(vertical.posOrderTypes[0])
   }
 
-  const completeSale = () => {
-    const invoice = sale({
+  const completeSale = async (paymentRef?: string) => {
+    if (processing) return
+    setProcessing(true)
+    const invoice = await sale({
       lines,
       discount: discountValue,
       discountType,
@@ -135,49 +143,64 @@ export default function PosPage() {
       note: note.trim() || undefined,
       staffName: owner,
       branchId,
+      paymentRef,
     })
+    setProcessing(false)
     if (!invoice) return
-    if (vertical.modules.tables && tableId) {
-      mutate((s) => updateTable(s, tableId, 'free'))
-    }
     setQrOpen(false)
+    setIntent(null)
     setReceipt(invoice)
     resetCart()
   }
 
-  const startCheckout = () => {
-    if (lines.length === 0) return
+  const startCheckout = async () => {
+    if (lines.length === 0 || processing) return
     if (paymentMethod === 'credit' && !customerId) {
       toast('Choose a customer to record an udhaaro sale.', 'error')
       return
     }
-    if (paymentMethod === 'fonepay') {
-      setQrOpen(true)
+    if (state.offline && DIGITAL_METHODS.includes(paymentMethod)) {
+      toast('Digital payments need a connection. Use cash or credit while offline.', 'error')
       return
     }
-    completeSale()
+    if (paymentMethod === 'fonepay') {
+      setProcessing(true)
+      const created = await createPaymentIntent(totals.total, 'fonepay', branchId)
+      setProcessing(false)
+      if (created) {
+        setIntent(created)
+        setQrOpen(true)
+      }
+      return
+    }
+    await completeSale()
   }
 
-  const holdCurrent = () => {
+  const payQr = async () => {
+    if (!intent || paying) return
+    setPaying(true)
+    const settled = await simulatePaymentIntent(intent.id)
+    setPaying(false)
+    if (!settled) return
+    await completeSale(intent.id)
+  }
+
+  const holdCurrent = async () => {
     if (lines.length === 0) return
-    mutate(
-      (s) =>
-        holdOrder(s, {
-          lines,
-          discount: discountValue,
-          discountType,
-          orderType,
-          tableId: tableId || undefined,
-          customerId: customerId || undefined,
-          customerName: customer?.name,
-          note: note.trim() || undefined,
-        }),
-      'Order held.',
-    )
-    resetCart()
+    const ok = await holdOrder({
+      lines,
+      discount: discountValue,
+      discountType,
+      orderType,
+      tableId: tableId || undefined,
+      customerId: customerId || undefined,
+      customerName: customer?.name,
+      note: note.trim() || undefined,
+    })
+    if (ok) resetCart()
   }
 
-  const restoreHeld = (held: HeldOrder) => {
+  const restoreHeld = async (held: HeldOrder) => {
     setLines(held.lines)
     setDiscount(held.discount ? String(held.discount) : '')
     setDiscountType(held.discountType)
@@ -186,8 +209,8 @@ export default function PosPage() {
     setCustomerId(held.customerId ?? '')
     setNote(held.note ?? '')
     setPaymentMethod(firstMethod)
-    const next = mutate((s) => dropHeldOrder(s, held.id))
-    if (next) toast('Held order restored.', 'info')
+    const ok = await dropHeldOrder(held.id)
+    if (ok) toast('Held order restored.', 'info')
   }
 
   const activeMethod = METHOD_ICONS[paymentMethod]
@@ -218,7 +241,7 @@ export default function PosPage() {
             </div>
             {state.offline && (
               <Badge tone="warn">
-                <WifiOff className="size-3" /> Offline queue: {state.invoices.filter((i) => i.pendingSync).length}
+                <WifiOff className="size-3" /> Offline queue: {pendingCount}
               </Badge>
             )}
           </div>
@@ -232,7 +255,7 @@ export default function PosPage() {
             const ht = calcTotals(h.lines, state.settings.vatRate, h.discount, h.discountType)
             return (
               <div key={h.id} className="flex items-center gap-1 rounded-xl border border-line bg-surface py-1 pl-2.5 pr-1 text-xs">
-                <button type="button" onClick={() => restoreHeld(h)} className="focus-ring flex items-center gap-1.5 rounded-lg py-1 text-left">
+                <button type="button" onClick={() => void restoreHeld(h)} className="focus-ring flex items-center gap-1.5 rounded-lg py-1 text-left">
                   <PauseCircle className="size-3.5 text-warn" />
                   <span className="font-medium text-ink">
                     {h.tableId ? h.tableId.replace('t-', 'Table ') : h.orderType ?? 'Order'}
@@ -242,7 +265,7 @@ export default function PosPage() {
                 <button
                   type="button"
                   aria-label="Delete held order"
-                  onClick={() => mutate((s) => dropHeldOrder(s, h.id))}
+                  onClick={() => void dropHeldOrder(h.id)}
                   className="focus-ring grid size-6 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-danger"
                 >
                   <X className="size-3.5" />
@@ -564,26 +587,36 @@ export default function PosPage() {
             {paymentMethod === 'fonepay' && (
               <p className="mt-2 text-[10px] leading-snug text-muted">A dynamic QR for the exact bill amount opens at checkout — scannable by eSewa, Khalti or bank apps.</p>
             )}
+            {state.offline && DIGITAL_METHODS.includes(paymentMethod) && (
+              <p className="mt-2 rounded-lg bg-warn/10 px-2.5 py-2 text-[10px] leading-snug text-warn">
+                {PAYMENT_SHORT[paymentMethod]} needs a connection. Use cash or credit while offline — it will queue and sync automatically.
+              </p>
+            )}
 
             <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
-              <Button variant="secondary" onClick={holdCurrent} disabled={lines.length === 0} title="Park this order">
+              <Button variant="secondary" onClick={() => void holdCurrent()} disabled={lines.length === 0 || processing} title="Park this order">
                 <PauseCircle className="size-4" /> Hold
               </Button>
               <Button
-                onClick={startCheckout}
-                disabled={lines.length === 0 || (paymentMethod === 'credit' && !customerId)}
+                onClick={() => void startCheckout()}
+                disabled={
+                  lines.length === 0 ||
+                  processing ||
+                  (paymentMethod === 'credit' && !customerId) ||
+                  (state.offline && DIGITAL_METHODS.includes(paymentMethod))
+                }
                 className="justify-between"
               >
                 <span className="flex items-center gap-1.5">
-                  <ActiveMethodIcon className="size-4" />
+                  {processing ? <Loader2 className="size-4 animate-spin" /> : <ActiveMethodIcon className="size-4" />}
                   {paymentMethod === 'fonepay' ? 'Show QR' : 'Charge'}
                 </span>
                 <span className="num font-semibold">{npr(totals.total, true)}</span>
               </Button>
             </div>
-            {state.offline && (
+            {state.offline && !DIGITAL_METHODS.includes(paymentMethod) && (
               <p className="mt-2 flex items-center gap-1.5 text-[10px] font-medium text-warn">
-                <WifiOff className="size-3" /> Offline — this sale will queue and sync automatically.
+                <WifiOff className="size-3" /> Offline — this sale saves locally and syncs when you go online.
               </p>
             )}
           </div>
@@ -602,33 +635,51 @@ export default function PosPage() {
       {/* FonePay QR modal */}
       <Modal
         open={qrOpen}
-        onClose={() => setQrOpen(false)}
-        title="FonePay Dynamic QR"
+        onClose={() => {
+          setQrOpen(false)
+          setIntent(null)
+        }}
+        title="FonePay · Dynamic QR"
         subtitle="Scan with eSewa, Khalti or any bank app"
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setQrOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setQrOpen(false)
+                setIntent(null)
+              }}
+            >
               Cancel
             </Button>
-            <Button onClick={completeSale}>
-              <Check className="size-4" /> Mark as paid & complete
+            <Button onClick={() => void payQr()} disabled={!intent || paying || processing}>
+              {paying || processing ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              Mark as paid &amp; complete
             </Button>
           </>
         }
       >
         <div className="flex flex-col items-center text-center">
-          <div className="rounded-2xl border border-line bg-white p-3 shadow-sm">
-            <QrGraphic value={`NEPALBIZ|FONEPAY|${state.org.name}|${totals.total.toFixed(2)}`} size={196} />
+          <div className="rounded-[14px] border border-line bg-white p-3">
+            <QrGraphic
+              value={intent?.qr ?? `NEPALBIZ|FONEPAY|${state.org.name}|${totals.total.toFixed(2)}|${intent?.reference ?? ''}`}
+              size={196}
+            />
           </div>
-          <div className="mt-4 text-xs text-muted">Amount payable</div>
-          <div className="num mt-1 font-display text-2xl font-semibold tracking-tight text-ink">{npr(totals.total, true)}</div>
+          <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Amount payable</div>
+          <div className="num mt-1 font-sans text-2xl font-semibold tracking-tight text-ink">{npr(totals.total, true)}</div>
           <div className="mt-1 text-[11px] text-muted">
             {state.org.name} · {billingBranch?.name}
             {customer ? ` · ${customer.name}` : ''}
           </div>
-          <div className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-[10px] leading-relaxed text-muted">
-            Demo QR — no real payment is processed. In production, FonePay confirms the exact amount and closes the bill automatically once paid.
+          {intent && (
+            <div className="mt-2 font-mono text-[10px] text-muted">
+              Ref {intent.reference} · intent {intent.status}
+            </div>
+          )}
+          <div className="mt-3 rounded-[10px] bg-surface-2 px-3 py-2 text-[10px] leading-relaxed text-muted">
+            Demo mode settles this payment intent instantly. In production, simulation is disabled and the bill closes when the provider webhook confirms the exact amount.
           </div>
         </div>
       </Modal>

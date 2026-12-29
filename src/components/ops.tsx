@@ -15,7 +15,6 @@ import {
 import { ReceiptModal } from './Receipt'
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, Select } from './ui'
 import { addDays, cn, formatDate, formatDateTime, formatTime, npr, PAYMENT_SHORT, toISODate } from '../lib/format'
-import { addBooking, adjustStock, setBookingStatus, updateRoomStatus, updateTable } from '../lib/operations'
 import {
   bookingsForToday,
   branchName,
@@ -26,7 +25,7 @@ import {
   stockRows,
 } from '../lib/selectors'
 import { useWorkspace } from '../lib/store'
-import type { Booking, Invoice, PaymentMethod } from '../lib/types'
+import type { Booking, Invoice, PaymentMethod, Room } from '../lib/types'
 
 type Tone = 'neutral' | 'success' | 'warn' | 'danger' | 'info' | 'lime'
 
@@ -166,16 +165,14 @@ const KDS_LANES: { key: 'new' | 'preparing' | 'ready'; label: string; next: 'pre
 ]
 
 export function KdsBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, updateKds, toast } = useWorkspace()
   if (!state) return null
   const tickets = kdsTickets(state, state.currentBranchId)
   const servedToday = state.invoices.filter((i) => i.kdsStatus === 'served' && toISODate(new Date(i.date)) === toISODate(new Date())).length
 
-  const advance = (inv: Invoice, next: 'preparing' | 'ready' | 'served', label: string) => {
-    mutate(
-      (s) => ({ ...s, invoices: s.invoices.map((i) => (i.id === inv.id ? { ...i, kdsStatus: next } : i)) }),
-      label,
-    )
+  const advance = async (inv: Invoice, next: 'preparing' | 'ready' | 'served', label: string) => {
+    const ok = await updateKds(inv.id, next)
+    if (ok) toast(label, 'success')
   }
 
   return (
@@ -243,7 +240,7 @@ export function KdsBoard() {
                           size="sm"
                           className="mt-3 w-full"
                           variant={lane.key === 'ready' ? 'primary' : 'secondary'}
-                          onClick={() => advance(t, lane.next, `${t.number} → ${lane.next}`)}
+                          onClick={() => void advance(t, lane.next, `${t.number} → ${lane.next}`)}
                         >
                           {lane.action}
                         </Button>
@@ -263,15 +260,15 @@ export function KdsBoard() {
 /* ------------------------------- Tables board ------------------------------- */
 
 export function TablesBoard() {
-  const { state, mutate, toast } = useWorkspace()
+  const { state, updateTable, toast } = useWorkspace()
   const navigate = useNavigate()
   if (!state) return null
   const zones = Array.from(new Set(state.tables.map((t) => t.zone)))
   const count = (s: string) => state.tables.filter((t) => t.status === s).length
 
-  const setStatus = (id: string, status: 'free' | 'occupied' | 'reserved', label: string) => {
-    const next = mutate((s) => updateTable(s, id, status))
-    if (next) toast(label, 'success')
+  const setStatus = async (id: string, status: 'free' | 'occupied' | 'reserved', label: string) => {
+    const ok = await updateTable(id, status)
+    if (ok) toast(label, 'success')
   }
 
   return (
@@ -326,17 +323,17 @@ export function TablesBoard() {
                         </Button>
                       )}
                       {t.status === 'free' && (
-                        <Button size="sm" variant="ghost" onClick={() => setStatus(t.id, 'reserved', `${t.name} reserved.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => void setStatus(t.id, 'reserved', `${t.name} reserved.`)}>
                           Reserve
                         </Button>
                       )}
                       {t.status === 'reserved' && (
-                        <Button size="sm" variant="ghost" onClick={() => setStatus(t.id, 'free', `${t.name} released.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => void setStatus(t.id, 'free', `${t.name} released.`)}>
                           Release
                         </Button>
                       )}
                       {t.status === 'occupied' && (
-                        <Button size="sm" variant="ghost" onClick={() => setStatus(t.id, 'free', `${t.name} cleared.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => void setStatus(t.id, 'free', `${t.name} cleared.`)}>
                           Clear
                         </Button>
                       )}
@@ -362,7 +359,7 @@ function statusTone(status: Booking['status']): Tone {
 }
 
 export function AppointmentsBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, addBooking, setBookingStatus, toast } = useWorkspace()
   const [open, setOpen] = useState(false)
   const [customerId, setCustomerId] = useState('')
   const [walkIn, setWalkIn] = useState('')
@@ -386,7 +383,12 @@ export function AppointmentsBoard() {
     setOpen(true)
   }
 
-  const save = () => {
+  const updateStatus = async (id: string, status: Booking['status'], message: string) => {
+    const ok = await setBookingStatus(id, status)
+    if (ok) toast(message, 'success')
+  }
+
+  const save = async () => {
     const service = services.find((s) => s.id === serviceId)
     if (!service) return
     const staffMember = state.staff.find((s) => s.id === staffId)
@@ -404,8 +406,11 @@ export function AppointmentsBoard() {
       amount: service.price,
       notes: notes.trim() || undefined,
     }
-    const next = mutate((s) => addBooking(s, booking).state, `Appointment booked for ${name}.`)
-    if (next) setOpen(false)
+    const ok = await addBooking(booking)
+    if (ok) {
+      toast(`Appointment booked for ${name}.`, 'success')
+      setOpen(false)
+    }
   }
 
   return (
@@ -454,16 +459,16 @@ export function AppointmentsBoard() {
               <div className="flex shrink-0 flex-wrap gap-1.5">
                 {b.status === 'upcoming' && (
                   <>
-                    <Button size="sm" onClick={() => mutate((s) => setBookingStatus(s, b.id, 'in-progress'), `${b.customerName} is in the chair.`)}>
+                    <Button size="sm" onClick={() => void updateStatus(b.id, 'in-progress', `${b.customerName} is in the chair.`)}>
                       Start
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => mutate((s) => setBookingStatus(s, b.id, 'cancelled'), 'Appointment cancelled.')}>
+                    <Button size="sm" variant="ghost" onClick={() => void updateStatus(b.id, 'cancelled', 'Appointment cancelled.')}>
                       Cancel
                     </Button>
                   </>
                 )}
                 {b.status === 'in-progress' && (
-                  <Button size="sm" onClick={() => mutate((s) => setBookingStatus(s, b.id, 'completed'), `${b.serviceName} completed.`)}>
+                  <Button size="sm" onClick={() => void updateStatus(b.id, 'completed', `${b.serviceName} completed.`)}>
                     <Check className="size-3.5" /> Complete
                   </Button>
                 )}
@@ -481,7 +486,7 @@ export function AppointmentsBoard() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!serviceId || (!customerId && !walkIn.trim())}>Book appointment</Button>
+            <Button onClick={() => void save()} disabled={!serviceId || (!customerId && !walkIn.trim())}>Book appointment</Button>
           </>
         }
       >
@@ -536,11 +541,16 @@ export function AppointmentsBoard() {
 /* ------------------------------- Rooms (hotel) ------------------------------- */
 
 export function RoomsBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, updateRoomStatus, toast } = useWorkspace()
   const navigate = useNavigate()
   if (!state) return null
   const floors = Array.from(new Set(state.rooms.map((r) => r.floor))).sort((a, b) => a - b)
   const count = (s: string) => state.rooms.filter((r) => r.status === s).length
+
+  const setRoom = async (id: string, status: Room['status'], message: string) => {
+    const ok = await updateRoomStatus(id, status)
+    if (ok) toast(message, 'success')
+  }
 
   return (
     <div>
@@ -589,17 +599,17 @@ export function RoomsBoard() {
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {r.status === 'available' && (
-                        <Button size="sm" variant="ghost" onClick={() => mutate((s) => updateRoomStatus(s, r.id, 'cleaning'), `Room ${r.number} marked for cleaning.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => void setRoom(r.id, 'cleaning', `Room ${r.number} marked for cleaning.`)}>
                           Block cleaning
                         </Button>
                       )}
                       {r.status === 'cleaning' && (
-                        <Button size="sm" variant="secondary" onClick={() => mutate((s) => updateRoomStatus(s, r.id, 'available'), `Room ${r.number} is clean and available.`)}>
+                        <Button size="sm" variant="secondary" onClick={() => void setRoom(r.id, 'available', `Room ${r.number} is clean and available.`)}>
                           <RotateCcw className="size-3.5" /> Mark clean
                         </Button>
                       )}
                       {r.status === 'reserved' && (
-                        <Button size="sm" variant="ghost" onClick={() => mutate((s) => updateRoomStatus(s, r.id, 'available'), `Room ${r.number} released.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => void setRoom(r.id, 'available', `Room ${r.number} released.`)}>
                           Release hold
                         </Button>
                       )}
@@ -620,7 +630,7 @@ export function RoomsBoard() {
 /* ------------------------------ Stays (hotel) ------------------------------ */
 
 export function StaysBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, addBooking, setBookingStatus, toast } = useWorkspace()
   const [open, setOpen] = useState(false)
   const [roomId, setRoomId] = useState('')
   const [customerId, setCustomerId] = useState('')
@@ -645,7 +655,7 @@ export function StaysBoard() {
 
   const selectedRoom = state.rooms.find((r) => r.id === roomId)
 
-  const save = () => {
+  const save = async () => {
     if (!selectedRoom) return
     const customer = state.customers.find((c) => c.id === customerId)
     const name = customer?.name || walkIn.trim() || 'Walk-in guest'
@@ -662,15 +672,20 @@ export function StaysBoard() {
       amount: selectedRoom.rate * Math.max(1, nights),
       notes: notes.trim() || undefined,
     }
-    const next = mutate((s) => {
-      const created = addBooking(s, booking).state
-      return updateRoomStatus(created, selectedRoom.id, 'reserved')
-    }, `Booking created for ${name}.`)
-    if (next) setOpen(false)
+    const ok = await addBooking(booking)
+    if (ok) {
+      toast(`Booking created for ${name}.`, 'success')
+      setOpen(false)
+    }
   }
 
-  const checkIn = (b: Booking) => mutate((s) => setBookingStatus(s, b.id, 'checked-in'), `${b.customerName} checked in to Room ${b.roomName}.`)
-  const checkOut = (b: Booking) => mutate((s) => setBookingStatus(s, b.id, 'completed'), `${b.customerName} checked out — Room ${b.roomName} needs cleaning.`)
+  const updateStay = async (b: Booking, status: Booking['status'], message: string) => {
+    const ok = await setBookingStatus(b.id, status)
+    if (ok) toast(message, 'success')
+  }
+
+  const checkIn = (b: Booking) => void updateStay(b, 'checked-in', `${b.customerName} checked in to Room ${b.roomName}.`)
+  const checkOut = (b: Booking) => void updateStay(b, 'completed', `${b.customerName} checked out — Room ${b.roomName} needs cleaning.`)
 
   return (
     <div>
@@ -718,7 +733,7 @@ export function StaysBoard() {
                 {b.status === 'upcoming' && (
                   <>
                     <Button size="sm" onClick={() => checkIn(b)}>Check in</Button>
-                    <Button size="sm" variant="ghost" onClick={() => mutate((s) => setBookingStatus(s, b.id, 'cancelled'), 'Booking cancelled.')}>
+                    <Button size="sm" variant="ghost" onClick={() => void updateStay(b, 'cancelled', 'Booking cancelled.')}>
                       Cancel
                     </Button>
                   </>
@@ -740,7 +755,7 @@ export function StaysBoard() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!roomId || (!customerId && !walkIn.trim())}>Create booking</Button>
+            <Button onClick={() => void save()} disabled={!roomId || (!customerId && !walkIn.trim())}>Create booking</Button>
           </>
         }
       >
@@ -794,7 +809,7 @@ export function StaysBoard() {
 /* --------------------------- Memberships (gym) --------------------------- */
 
 export function MembershipsBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, renewMembership } = useWorkspace()
   const [filter, setFilter] = useState<'all' | 'active' | 'expiring' | 'expired'>('all')
   if (!state) return null
 
@@ -802,20 +817,8 @@ export function MembershipsBoard() {
   const counts = membershipCounts(state.customers)
   const filtered = members.filter((c) => filter === 'all' || c.membership?.status === filter)
 
-  const renew = (customerId: string, name: string) => {
-    const today = new Date()
-    mutate((s) => ({
-      ...s,
-      customers: s.customers.map((c) => {
-        if (c.id !== customerId || !c.membership) return c
-        const currentExpiry = new Date(c.membership.expiresAt)
-        const base = currentExpiry.getTime() > today.getTime() ? currentExpiry : today
-        return {
-          ...c,
-          membership: { ...c.membership, expiresAt: toISODate(addDays(base, 30)), status: 'active' },
-        }
-      }),
-    }), `Renewed ${name} for 30 days.`)
+  const renew = async (customerId: string) => {
+    await renewMembership(customerId, 30)
   }
 
   const filters: { id: typeof filter; label: string; count: number }[] = [
@@ -882,7 +885,7 @@ export function MembershipsBoard() {
                       <Badge tone={m.status === 'active' ? 'success' : m.status === 'expiring' ? 'warn' : 'danger'}>{m.status}</Badge>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="secondary" onClick={() => renew(c.id, c.name)}>
+                      <Button size="sm" variant="secondary" onClick={() => void renew(c.id)}>
                         Renew +30d
                       </Button>
                     </td>
@@ -901,7 +904,7 @@ export function MembershipsBoard() {
 /* ----------------------------- Classes (gym) ----------------------------- */
 
 export function ClassesBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, setBookingStatus, toast } = useWorkspace()
   if (!state) return null
   const classes = bookingsForToday(state, 'class')
   return (
@@ -931,7 +934,7 @@ export function ClassesBoard() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-muted">{c.notes}</span>
                 {c.status !== 'completed' && (
-                  <Button size="sm" variant="secondary" onClick={() => mutate((s) => setBookingStatus(s, c.id, 'completed'), `${c.customerName} class marked done.`)}>
+                  <Button size="sm" variant="secondary" onClick={() => void setBookingStatus(c.id, 'completed').then((ok) => { if (ok) toast(`${c.customerName} class marked done.`, 'success') })}>
                     <Check className="size-3.5" /> Mark done
                   </Button>
                 )}
@@ -947,7 +950,7 @@ export function ClassesBoard() {
 /* ----------------------------- Expiry (pharmacy) ----------------------------- */
 
 export function ExpiryBoard() {
-  const { state, mutate } = useWorkspace()
+  const { state, adjustStock, toast } = useWorkspace()
   const [query, setQuery] = useState('')
   if (!state) return null
   const rows = stockRows(state)
@@ -1031,7 +1034,7 @@ export function ExpiryBoard() {
                           variant="secondary"
                           onClick={() => {
                             if (window.confirm(`Write off ${r.stock} ${r.unit} of ${r.name} (${info.label})?`)) {
-                              mutate((s) => adjustStock(s, r.id, -r.stock, 'waste', 'Expired batch write-off'), `${r.name} written off.`)
+                              void adjustStock(r.id, -r.stock, 'waste', 'Expired batch write-off').then((ok) => { if (ok) toast(`${r.name} written off.`, 'success') })
                             }
                           }}
                         >

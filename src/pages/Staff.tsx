@@ -15,13 +15,12 @@ import {
 } from '../components/ui'
 import { cn, formatDate, npr, toISODate } from '../lib/format'
 import { translate } from '../lib/i18n'
-import { addStaff, toggleAttendance } from '../lib/operations'
 import { branchName } from '../lib/selectors'
 import { useWorkspace } from '../lib/store'
 import type { Staff as StaffMember } from '../lib/types'
 
 export default function Staff() {
-  const { state, vertical, mutate, toast } = useWorkspace()
+  const { state, vertical, addStaff, toggleAttendance, toast } = useWorkspace()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [role, setRole] = useState('')
@@ -57,27 +56,23 @@ export default function Staff() {
     setOpen(true)
   }
 
-  const save = () => {
-    const next = mutate(
-      (s) =>
-        addStaff(s, {
-          name,
-          role,
-          phone,
-          salary: Number(salary) || 0,
-          shift,
-          branchId: branchId || state.branches[0].id,
-        }),
-      `${name.trim() || 'Staff member'} added to the ${vertical.staffLabel.toLowerCase()}.`,
-    )
-    if (next) setOpen(false)
+  const save = async () => {
+    const ok = await addStaff({
+      name,
+      role,
+      phone,
+      salary: Number(salary) || 0,
+      shift,
+      branchId: branchId || state.branches[0].id,
+    })
+    if (ok) setOpen(false)
   }
 
-  const clock = (member: StaffMember) => {
+  const clock = async (member: StaffMember) => {
     const existing = attendanceFor(member.id)
     const label = !existing || !existing.clockIn ? `${member.name} clocked in.` : `${member.name} clocked out.`
-    const next = mutate((s) => toggleAttendance(s, member.id))
-    if (next) toast(label, 'success')
+    const ok = await toggleAttendance(member.id)
+    if (ok) toast(label, 'success')
   }
 
   const ssf = Math.round(payroll * 0.11)
@@ -146,7 +141,7 @@ export default function Staff() {
                               : 'Not clocked in'}
                       </div>
                       {!done ? (
-                        <Button size="sm" variant={clockedIn ? 'secondary' : 'primary'} onClick={() => clock(s)}>
+                        <Button size="sm" variant={clockedIn ? 'secondary' : 'primary'} onClick={() => void clock(s)}>
                           {clockedIn ? 'Clock out' : 'Clock in'}
                         </Button>
                       ) : (
@@ -216,7 +211,7 @@ export default function Staff() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={save} disabled={!name.trim() || !role.trim()}>Add to team</Button>
+            <Button onClick={() => void save()} disabled={!name.trim() || !role.trim()}>Add to team</Button>
           </>
         }
       >

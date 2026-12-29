@@ -3,11 +3,14 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import {
   ArrowLeftRight,
   BarChart3,
+  BookOpen,
   Boxes,
+  ChevronRight,
   ClipboardList,
   ExternalLink,
   Landmark,
   LayoutDashboard,
+  LogOut,
   Menu,
   Moon,
   Search,
@@ -21,11 +24,12 @@ import {
   X,
 } from 'lucide-react'
 import { Logo } from './Logo'
-import { Avatar, Badge, IconButton } from './ui'
+import { Avatar, IconButton } from './ui'
 import { cn, formatBS, toISODate } from '../lib/format'
 import { translate } from '../lib/i18n'
+import { can, ROLE_LABELS, type Area } from '../lib/permissions'
 import { useWorkspace } from '../lib/store'
-import type { Lang, WorkspaceState } from '../lib/types'
+import type { Lang, Role, WorkspaceState } from '../lib/types'
 import type { VerticalConfig } from '../lib/verticals'
 
 function AppLayout() {
@@ -34,8 +38,33 @@ function AppLayout() {
   return <Shell state={state} vertical={vertical} />
 }
 
+interface NavItem {
+  to: string
+  label: string
+  icon: typeof LayoutDashboard
+  area?: Area | Area[]
+  always?: boolean
+}
+
+function canSee(role: Role | null, item: NavItem) {
+  if (item.always) return true
+  if (!item.area) return true
+  const areas = Array.isArray(item.area) ? item.area : [item.area]
+  return areas.some((a) => can(role, a))
+}
+
 function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalConfig }) {
-  const { setBranch, setOffline, toggleTheme, setLang, clearWorkspace } = useWorkspace()
+  const {
+    user,
+    role,
+    isDemo,
+    pendingCount,
+    setBranch,
+    setOffline,
+    toggleTheme,
+    setLang,
+    logout,
+  } = useWorkspace()
   const location = useLocation()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -43,7 +72,6 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 
   const lang = state.settings.lang
   const t = (key: string) => translate(lang, key)
-  const pending = state.invoices.filter((i) => i.pendingSync).length
   const owner = state.staff[0]
 
   useEffect(() => {
@@ -61,39 +89,50 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const groups = useMemo(
-    () => [
+  const groups = useMemo(() => {
+    const raw: { label: string; items: NavItem[] }[] = [
       {
         label: t('app.overview'),
-        items: [{ to: '/app/dashboard', label: t('app.dashboard'), icon: LayoutDashboard }],
+        items: [{ to: '/app/dashboard', label: t('app.dashboard'), icon: LayoutDashboard, always: true }],
       },
       {
         label: t('app.operations'),
         items: [
-          { to: '/app/pos', label: t('app.pos'), icon: ShoppingCart },
-          { to: '/app/operations', label: vertical.operationsLabel, icon: ClipboardList },
-          { to: '/app/inventory', label: vertical.inventoryLabel, icon: Boxes },
-          { to: '/app/customers', label: vertical.customerLabel, icon: Users },
+          { to: '/app/pos', label: t('app.pos'), icon: ShoppingCart, area: 'sales' },
+          { to: '/app/operations', label: vertical.operationsLabel, icon: ClipboardList, area: 'operations' },
+          { to: '/app/catalogue', label: vertical.catalogLabel, icon: BookOpen, area: 'catalogue' },
+          { to: '/app/inventory', label: vertical.inventoryLabel, icon: Boxes, area: ['inventory', 'purchases'] },
+          { to: '/app/customers', label: vertical.customerLabel, icon: Users, area: 'customers' },
         ],
       },
       {
         label: t('app.manage'),
         items: [
-          { to: '/app/accounting', label: t('app.accounting'), icon: Landmark },
-          { to: '/app/staff', label: vertical.staffLabel, icon: UserCog },
-          { to: '/app/reports', label: t('app.reports'), icon: BarChart3 },
+          { to: '/app/accounting', label: t('app.accounting'), icon: Landmark, area: 'accounting' },
+          { to: '/app/staff', label: vertical.staffLabel, icon: UserCog, area: 'hr' },
+          { to: '/app/reports', label: t('app.reports'), icon: BarChart3, always: true },
         ],
       },
       {
         label: t('app.setup'),
-        items: [{ to: '/app/settings', label: t('app.settings'), icon: Settings }],
+        items: [{ to: '/app/settings', label: t('app.settings'), icon: Settings, area: 'settings' }],
       },
-    ],
-    [lang, vertical],
-  )
+    ]
+    return raw
+      .map((g) => ({ ...g, items: g.items.filter((item) => canSee(role, item)) }))
+      .filter((g) => g.items.length > 0)
+  }, [lang, vertical, role])
+
+  const signOut = async () => {
+    if (pendingCount > 0 && !window.confirm(`You have ${pendingCount} unsynced offline sale${pendingCount === 1 ? '' : 's'}. Signing out will discard the queue. Continue?`)) {
+      return
+    }
+    await logout()
+    navigate('/', { replace: true })
+  }
 
   const sidebarBody = (
-    <div className="app-sidebar-scroll flex h-full flex-col overflow-y-auto px-3 pb-3 pt-4">
+    <div className="app-sidebar-scroll flex h-full flex-col overflow-y-auto px-3 pb-3 pt-5">
       <div className="flex items-center justify-between px-2">
         <Link to="/" className="focus-ring rounded-lg" aria-label="NepalBiz OS">
           <Logo tone="sidebar" />
@@ -110,26 +149,31 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 
       <button
         type="button"
-        onClick={() => navigate('/start')}
-        className="focus-ring group mt-5 flex w-full items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.045] p-2.5 text-left transition hover:border-white/20 hover:bg-white/[0.08]"
-        title={t('app.switch')}
+        onClick={() => navigate(isDemo ? '/start' : '/app/settings')}
+        className="focus-ring group mt-6 flex w-full items-center gap-2.5 rounded-[10px] border border-white/[0.08] bg-white/[0.035] p-2.5 text-left transition hover:border-white/15 hover:bg-white/[0.06]"
+        title={isDemo ? 'Switch template' : 'Workspace settings'}
       >
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg text-white" style={{ background: vertical.tint }}>
-          <vertical.icon className="size-4.5" />
+        <span className="grid size-9 shrink-0 place-items-center rounded-[9px] text-white" style={{ background: vertical.tint }}>
+          <vertical.icon className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold leading-tight text-sidebar-ink">{state.org.name}</span>
-          <span className="mt-0.5 block truncate text-[10px] text-sidebar-muted">
-            {vertical.name} · {state.branches.length} branches
+          <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-ink">{state.org.name}</span>
+          <span className="mt-0.5 block truncate font-mono text-[9px] uppercase tracking-[0.05em] text-sidebar-muted">
+            {vertical.shortName}
+            {isDemo ? ' · demo' : ''}
           </span>
         </span>
-        <ArrowLeftRight className="size-3.5 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+        {isDemo ? (
+          <ArrowLeftRight className="size-3.5 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+        ) : (
+          <ChevronRight className="size-4 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+        )}
       </button>
 
-      <nav className="mt-5 flex flex-1 flex-col gap-4" aria-label="Workspace">
+      <nav className="mt-6 flex flex-1 flex-col gap-5" aria-label="Workspace">
         {groups.map((group) => (
           <div key={group.label}>
-            <div className="mb-1.5 px-2.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-sidebar-muted/70">{group.label}</div>
+            <div className="mb-1.5 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.16em] text-sidebar-muted/70">{group.label}</div>
             <div className="space-y-0.5">
               {group.items.map((item) => (
                 <NavLink
@@ -137,10 +181,10 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
                   to={item.to}
                   className={({ isActive }) =>
                     cn(
-                      'focus-ring flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-[13px] font-medium transition',
+                      'focus-ring relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-[13px] font-medium transition',
                       isActive
-                        ? 'bg-lime text-lime-ink shadow-sm'
-                        : 'text-sidebar-muted hover:bg-white/[0.06] hover:text-sidebar-ink',
+                        ? 'bg-white/[0.075] text-sidebar-ink before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[2px] before:-translate-y-1/2 before:rounded-full before:bg-lime [&_svg]:text-lime'
+                        : 'text-sidebar-muted hover:bg-white/[0.04] hover:text-sidebar-ink',
                     )
                   }
                 >
@@ -153,40 +197,43 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
         ))}
       </nav>
 
-      <div className="mt-4 space-y-2 border-t border-white/10 pt-3">
-        <div className="flex items-center justify-between rounded-xl bg-white/[0.04] px-2.5 py-2 text-[11px]">
-          <span className="flex items-center gap-1.5 text-sidebar-muted">
+      <div className="mt-4 space-y-2.5 border-t border-white/[0.08] pt-3.5">
+        <div className="flex items-center justify-between rounded-[10px] bg-white/[0.035] px-3 py-2 text-[11px]">
+          <span className="flex items-center gap-2 text-sidebar-muted">
             {state.offline ? <WifiOff className="size-3.5 text-warn" /> : <Wifi className="size-3.5 text-lime" />}
             {state.offline ? t('app.offline') : t('app.online')}
           </span>
-          <span className={cn('num rounded-full px-1.5 py-0.5 text-[10px] font-medium', pending > 0 ? 'bg-warn/20 text-warn' : 'bg-white/8 text-sidebar-muted')}>
-            {pending > 0 ? `${pending} queued` : 'synced'}
+          <span
+            className={cn(
+              'num rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-medium',
+              pendingCount > 0 ? 'bg-warn/20 text-warn' : 'bg-white/[0.06] text-sidebar-muted',
+            )}
+          >
+            {pendingCount > 0 ? `${pendingCount} queued` : 'synced'}
           </span>
         </div>
         <Link
           to="/"
-          className="focus-ring flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] text-sidebar-muted transition hover:text-sidebar-ink"
+          className="focus-ring flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] text-sidebar-muted transition hover:text-sidebar-ink"
         >
           <ExternalLink className="size-3.5" /> {t('app.back')}
         </Link>
         <div className="flex items-center gap-2.5 px-1 pt-1">
-          <Avatar name={owner?.name ?? 'Owner'} className="bg-white/10 text-lime ring-white/10" />
+          <Avatar name={user?.name ?? owner?.name ?? 'Owner'} className="bg-white/10 text-lime ring-white/10" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-medium text-sidebar-ink">{owner?.name ?? 'Owner'}</div>
-            <div className="truncate text-[10px] text-sidebar-muted">{owner?.role ?? t('app.owner')}</div>
+            <div className="truncate text-xs font-medium text-sidebar-ink">{user?.name ?? owner?.name ?? 'Owner'}</div>
+            <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.06em] text-sidebar-muted">
+              {role ? ROLE_LABELS[role] : owner?.role ?? t('app.owner')}
+            </div>
           </div>
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm('Clear this demo workspace and return to the website?')) {
-                clearWorkspace()
-                navigate('/')
-              }
-            }}
-            className="focus-ring rounded-lg px-1.5 py-1 text-[10px] font-medium text-sidebar-muted transition hover:bg-white/10 hover:text-sidebar-ink"
-            title="Clear workspace"
+            onClick={signOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="focus-ring grid size-8 place-items-center rounded-lg text-sidebar-muted transition hover:bg-white/10 hover:text-sidebar-ink"
           >
-            Clear
+            <LogOut className="size-3.5" />
           </button>
         </div>
       </div>
@@ -198,21 +245,18 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 
   return (
     <div className={cn('min-h-screen bg-paper text-ink', lang === 'ne' && 'font-np')}>
-      {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] bg-sidebar lg:block">{sidebarBody}</aside>
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[244px] bg-sidebar lg:block">{sidebarBody}</aside>
 
-      {/* Mobile drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-[60] lg:hidden">
           <div className="absolute inset-0 bg-[#07120c]/55 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[270px] max-w-[86vw] bg-sidebar shadow-2xl">{sidebarBody}</aside>
+          <aside className="absolute inset-y-0 left-0 w-[268px] max-w-[86vw] bg-sidebar shadow-2xl">{sidebarBody}</aside>
         </div>
       )}
 
-      <div className="flex min-h-screen flex-col lg:pl-[248px]">
-        {/* Top bar */}
+      <div className="flex min-h-screen flex-col lg:pl-[244px]">
         <header className="sticky top-0 z-30 border-b border-line bg-paper/88 backdrop-blur-xl">
-          <div className="flex h-16 items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-7">
+          <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-7">
             <IconButton label="Open navigation" className="lg:hidden" onClick={() => setMobileOpen(true)}>
               <Menu className="size-5" />
             </IconButton>
@@ -220,11 +264,11 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="focus-ring hidden h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-left text-xs text-muted transition hover:border-line-strong sm:flex sm:max-w-[290px]"
+              className="focus-ring hidden h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] border border-line bg-surface px-3 text-left text-xs text-muted transition hover:border-line-strong sm:flex sm:max-w-[280px]"
             >
               <Search className="size-3.5 shrink-0" />
               <span className="truncate">{t('app.search')}</span>
-              <kbd className="ml-auto hidden shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted md:inline">⌘K</kbd>
+              <kbd className="ml-auto hidden shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-muted md:inline">⌘K</kbd>
             </button>
             <IconButton label="Search" className="sm:hidden" onClick={() => setPaletteOpen(true)}>
               <Search className="size-5" />
@@ -236,50 +280,51 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
                 <select
                   value={state.currentBranchId}
                   onChange={(e) => setBranch(e.target.value)}
-                  className="focus-ring h-9 max-w-[168px] appearance-none rounded-xl border border-line bg-surface pl-3 pr-7 text-xs font-medium text-ink-soft outline-none transition hover:border-line-strong"
+                  className="focus-ring h-9 max-w-[160px] appearance-none rounded-[10px] border border-line bg-surface pl-3 pr-7 text-xs font-medium text-ink-soft outline-none transition hover:border-line-strong"
                 >
                   <option value="all">{t('app.branch.all')}</option>
                   {state.branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
+                    <option key={b.id} value={b.id}>{b.name}</option>
                   ))}
                 </select>
                 <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] text-muted">▾</span>
               </label>
 
-              <div className="hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-[11px] text-muted xl:flex" title={`${bsToday} · ${today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}>
-                <span className="num font-medium text-ink-soft">{bsToday}</span>
-                <span className="text-muted/50">·</span>
-                <span className="num">{toISODate(today)}</span>
+              <div
+                className="hidden items-center gap-1.5 rounded-[10px] border border-line bg-surface px-2.5 py-1.5 font-mono text-[10px] text-muted xl:flex"
+                title={`${bsToday} · ${today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+              >
+                <span className="font-medium text-ink-soft">{bsToday}</span>
+                <span className="text-muted/40">·</span>
+                <span>{toISODate(today)}</span>
               </div>
 
               <button
                 type="button"
                 onClick={() => setOffline(!state.offline)}
                 className={cn(
-                  'focus-ring flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium transition',
+                  'focus-ring flex h-9 items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-medium transition',
                   state.offline
                     ? 'border-warn/30 bg-warn/10 text-warn'
                     : 'border-line bg-surface text-ink-soft hover:border-line-strong',
                 )}
-                title={state.offline ? 'Go online and sync queued sales' : 'Simulate offline mode'}
+                title={state.offline ? 'Go online and sync queued sales' : 'Work offline'}
               >
                 {state.offline ? <WifiOff className="size-3.5" /> : <Wifi className="size-3.5 text-ok" />}
                 <span className="hidden md:inline">{state.offline ? t('app.offline') : t('app.online')}</span>
-                {pending > 0 && (
-                  <span className="num rounded-full bg-warn/20 px-1.5 py-0.5 text-[10px] font-semibold text-warn">{pending}</span>
+                {pendingCount > 0 && (
+                  <span className="num rounded-full bg-warn/20 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-warn">{pendingCount}</span>
                 )}
               </button>
 
-              <IconButton label="Toggle theme" onClick={toggleTheme} className="border border-line bg-surface">
+              <IconButton label="Toggle theme" onClick={() => void toggleTheme()} className="border border-line bg-surface">
                 {state.settings.theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </IconButton>
 
               <button
                 type="button"
-                onClick={() => setLang(lang === 'en' ? 'ne' : 'en')}
-                className="focus-ring h-9 rounded-xl border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-line-strong"
+                onClick={() => void setLang(lang === 'en' ? 'ne' : 'en')}
+                className="focus-ring h-9 rounded-[10px] border border-line bg-surface px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-line-strong"
                 title="Switch language"
               >
                 {lang === 'en' ? 'ने' : 'EN'}
@@ -291,12 +336,12 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <WifiOff className="size-3.5 shrink-0" />
-                  {pending > 0
-                    ? `Offline mode — ${pending} sale${pending > 1 ? 's' : ''} saved on this device and queued to sync.`
-                    : 'Offline mode — sales will be saved on this device and queued to sync.'}
+                  {pendingCount > 0
+                    ? `Offline mode — ${pendingCount} sale${pendingCount > 1 ? 's' : ''} saved on this device and queued to sync.`
+                    : 'Offline mode — cash and credit sales are saved locally and queue automatically.'}
                 </span>
                 <button type="button" onClick={() => setOffline(false)} className="font-semibold underline underline-offset-2 hover:no-underline">
-                  Go online & sync
+                  Go online &amp; sync
                 </button>
               </div>
             </div>
@@ -304,7 +349,7 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
         </header>
 
         <main className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-5 lg:px-7 lg:py-7">
+          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-5 lg:px-8 lg:py-8">
             <Outlet />
           </div>
         </main>
@@ -314,6 +359,7 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
         <CommandPalette
           state={state}
           vertical={vertical}
+          role={role}
           onClose={() => setPaletteOpen(false)}
           onNavigate={(path) => {
             setPaletteOpen(false)
@@ -328,11 +374,13 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 function CommandPalette({
   state,
   vertical,
+  role,
   onClose,
   onNavigate,
 }: {
   state: WorkspaceState
   vertical: VerticalConfig
+  role: Role | null
   onClose: () => void
   onNavigate: (path: string) => void
 }) {
@@ -353,13 +401,29 @@ function CommandPalette({
     { label: t('app.dashboard'), path: '/app/dashboard', group: t('app.overview') },
     { label: t('app.pos'), path: '/app/pos', group: t('app.operations') },
     { label: vertical.operationsLabel, path: '/app/operations', group: t('app.operations') },
+    { label: vertical.catalogLabel, path: '/app/catalogue', group: t('app.operations') },
     { label: vertical.inventoryLabel, path: '/app/inventory', group: t('app.operations') },
     { label: vertical.customerLabel, path: '/app/customers', group: t('app.operations') },
     { label: t('app.accounting'), path: '/app/accounting', group: t('app.manage') },
     { label: vertical.staffLabel, path: '/app/staff', group: t('app.manage') },
     { label: t('app.reports'), path: '/app/reports', group: t('app.manage') },
     { label: t('app.settings'), path: '/app/settings', group: t('app.setup') },
-  ].filter((p) => !q || p.label.toLowerCase().includes(q) || p.group.toLowerCase().includes(q))
+  ].filter((p) => {
+    const areaMap: Record<string, Area | undefined> = {
+      '/app/pos': 'sales',
+      '/app/operations': 'operations',
+      '/app/catalogue': 'catalogue',
+      '/app/inventory': 'inventory',
+      '/app/customers': 'customers',
+      '/app/accounting': 'accounting',
+      '/app/staff': 'hr',
+      '/app/settings': 'settings',
+    }
+    const area = areaMap[p.path]
+    const allowed = !area || can(role, area) || (p.path === '/app/inventory' && can(role, 'purchases'))
+    if (!allowed) return false
+    return !q || p.label.toLowerCase().includes(q) || p.group.toLowerCase().includes(q)
+  })
 
   const items = q
     ? state.items.filter((i) => i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q)).slice(0, 5)
@@ -383,7 +447,7 @@ function CommandPalette({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div role="dialog" aria-modal="true" aria-label="Search workspace" className="modal-in w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Search workspace" className="modal-in w-full max-w-xl overflow-hidden rounded-[16px] border border-line bg-surface shadow-[0_28px_70px_-20px_rgba(11,20,16,0.5)]">
         <div className="flex items-center gap-2.5 border-b border-line px-4">
           <Search className="size-4 shrink-0 text-muted" />
           <input
@@ -394,15 +458,15 @@ function CommandPalette({
               if (e.key === 'Enter' && pages[0] && !q) onNavigate(pages[0].path)
             }}
             placeholder={t('app.search')}
-            className="h-12 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted/70"
+            className="h-12 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted/60"
           />
-          <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">esc</kbd>
+          <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[9.5px] text-muted">esc</kbd>
         </div>
         <div className="thin-scroll max-h-[55vh] overflow-y-auto p-2">
           {nothing && <div className="px-3 py-8 text-center text-sm text-muted">No results for “{query}”.</div>}
           {pages.length > 0 && (
             <div className="mb-1">
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Pages</div>
+              <div className="px-2.5 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted">Pages</div>
               {pages.map((p) => (
                 <button
                   key={p.path}
@@ -411,14 +475,14 @@ function CommandPalette({
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition hover:bg-surface-2 hover:text-ink"
                 >
                   {p.label}
-                  <span className="text-[10px] text-muted">{p.group}</span>
+                  <span className="font-mono text-[9.5px] text-muted">{p.group}</span>
                 </button>
               ))}
             </div>
           )}
           {items.length > 0 && (
             <div className="mb-1">
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Catalogue</div>
+              <div className="px-2.5 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted">Catalogue</div>
               {items.map((item) => (
                 <button
                   key={item.id}
@@ -427,14 +491,14 @@ function CommandPalette({
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-ink-soft transition hover:bg-surface-2 hover:text-ink"
                 >
                   <span>{item.name}</span>
-                  <Badge tone="neutral">{item.category}</Badge>
+                  <span className="text-[10px] text-muted">{item.category}</span>
                 </button>
               ))}
             </div>
           )}
           {customers.length > 0 && (
             <div className="mb-1">
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">{vertical.customerLabel}</div>
+              <div className="px-2.5 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted">{vertical.customerLabel}</div>
               {customers.map((c) => (
                 <button
                   key={c.id}
@@ -450,7 +514,7 @@ function CommandPalette({
           )}
           {invoices.length > 0 && (
             <div>
-              <div className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Invoices</div>
+              <div className="px-2.5 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-muted">Invoices</div>
               {invoices.map((inv) => (
                 <button
                   key={inv.id}
