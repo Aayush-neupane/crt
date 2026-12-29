@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import {
@@ -48,16 +47,6 @@ const DEFAULT_TAB: Record<VerticalId, string> = {
 export default function Operations() {
   const { state, vertical } = useWorkspace()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [tab, setTab] = useState(() => {
-    const fromUrl = searchParams.get('tab')
-    return fromUrl ?? (state ? DEFAULT_TAB[state.verticalId] : 'orders')
-  })
-
-  useEffect(() => {
-    if (!state) return
-    setTab((current) => (searchParams.get('tab') ?? (current || DEFAULT_TAB[state.verticalId])))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state?.verticalId])
 
   if (!state || !vertical) return null
 
@@ -72,7 +61,7 @@ export default function Operations() {
   )
   const rows = stockRows(state)
 
-  const tabs = useMemo(() => {
+  const tabs = (() => {
     switch (vertical.id) {
       case 'restaurant':
         return [
@@ -108,10 +97,12 @@ export default function Operations() {
           { value: 'orders', label: 'Bills', count: invoicesToday.length },
         ]
     }
-  }, [state, vertical, rows, today, invoicesToday.length])
+  })()
+
+  const fromUrl = searchParams.get('tab')
+  const tab = fromUrl && tabs.some((t) => t.value === fromUrl) ? fromUrl : DEFAULT_TAB[vertical.id]
 
   const changeTab = (next: string) => {
-    setTab(next)
     setSearchParams(next === DEFAULT_TAB[vertical.id] ? {} : { tab: next }, { replace: true })
   }
 

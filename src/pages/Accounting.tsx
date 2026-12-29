@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -622,7 +622,7 @@ function LedgerTab({ period }: { period: Period }) {
   const purchases = periodPurchases(state, period, branch)
   const expenses = periodExpenses(state, period, branch)
 
-  const entries = useMemo(() => {
+  const entries = (() => {
     const list: JournalEntry[] = []
     for (const inv of invoices) {
       const debitAccount =
@@ -670,7 +670,7 @@ function LedgerTab({ period }: { period: Period }) {
       })
     }
     return list.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  }, [invoices, purchases, expenses])
+  })()
 
   const balances = new Map<string, { debit: number; credit: number }>()
   for (const entry of entries) {
