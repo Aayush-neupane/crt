@@ -59,11 +59,13 @@ export default function Login() {
   const next = new URLSearchParams(location.search).get('next')
   const destination = next && next.startsWith('/') ? next : '/app/dashboard'
 
+  const landingRoute = destination.startsWith('/admin') ? destination : state ? destination : '/start'
+
   useEffect(() => {
     if (authStatus === 'authenticated') {
-      navigate(state ? destination : '/start', { replace: true })
+      navigate(landingRoute, { replace: true })
     }
-  }, [authStatus, state, destination, navigate])
+  }, [authStatus, landingRoute, navigate])
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -76,7 +78,7 @@ export default function Login() {
     setBusy('login')
     try {
       await login(email.trim(), password)
-      navigate(state ? destination : '/start', { replace: true })
+      navigate(landingRoute, { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
         setFieldErrors(err.fields ?? {})

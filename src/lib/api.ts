@@ -18,6 +18,7 @@ export interface SessionInfo {
   organization: OrganizationMeta | null
   role: Role | null
   isDemo: boolean
+  isAdmin?: boolean
 }
 
 export interface WorkspacePayload {

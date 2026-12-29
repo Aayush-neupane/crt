@@ -44,6 +44,56 @@ import { VERTICALS, type VerticalConfig } from './verticals'
 const CACHE_KEY = 'khatalaya-cache-v1'
 const QUEUE_KEY = 'khatalaya-queue-v1'
 
+export interface AdminSummary {
+  stats: {
+    organizations: number
+    live: number
+    demo: number
+    suspended: number
+    users: number
+    invoices: number
+    gmv: number
+    signups7d: number
+    demoExpired: number
+  }
+  byVertical: { verticalId: string; count: number }[]
+  signupsByDay: { day: string; count: number }[]
+  recentOrgs: AdminOrganization[]
+}
+
+export interface AdminOrganization {
+  id: string
+  name: string
+  panVat: string
+  verticalId: string
+  isDemo: boolean
+  createdAt: string
+  suspendedAt: string | null
+  members: number
+  invoices: number
+  gmv: number
+  lastSale: string | null
+}
+
+export interface AdminUser {
+  id: string
+  name: string
+  email: string
+  createdAt: string
+  isPlatformAdmin: boolean
+  orgs: string
+}
+
+export interface AdminActivity {
+  id: string
+  at: string
+  user: string
+  action: string
+  entity: string
+  org: string
+  orgId: string
+}
+
 export interface Toast {
   id: string
   message: string
@@ -74,6 +124,7 @@ interface CachedSession {
   organization: OrganizationMeta | null
   role: Role | null
   isDemo: boolean
+  isAdmin?: boolean
   snapshot: WorkspaceState | null
   cachedAt: string
 }
@@ -88,6 +139,7 @@ interface StoreValue {
   organization: OrganizationMeta | null
   role: Role | null
   isDemo: boolean
+  isAdmin: boolean
   state: WorkspaceState | null
   vertical: VerticalConfig | null
   toasts: Toast[]
@@ -183,6 +235,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [organization, setOrganization] = useState<OrganizationMeta | null>(null)
   const [role, setRole] = useState<Role | null>(null)
   const [isDemo, setIsDemo] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [state, setState] = useState<WorkspaceState | null>(null)
   const [queue, setQueue] = useState<QueuedSale[]>(() => readQueue())
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -215,7 +268,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     writeQueue(next)
   }, [])
 
-  const setSession = useCallback((session: { user: AuthUser | null; organization: OrganizationMeta | null; role: Role | null; isDemo: boolean }) => {
+  const setSession = useCallback((session: { user: AuthUser | null; organization: OrganizationMeta | null; role: Role | null; isDemo: boolean; isAdmin?: boolean }) => {
     userRef.current = session.user
     orgRef.current = session.organization
     roleRef.current = session.role
@@ -223,6 +276,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setOrganization(session.organization)
     setRole(session.role)
     setIsDemo(session.isDemo)
+    setIsAdmin(Boolean(session.isAdmin && session.user))
   }, [])
 
   const applySnapshot = useCallback(
@@ -258,6 +312,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         organization,
         role,
         isDemo,
+        isAdmin,
         snapshot: { ...state, offline: false },
         cachedAt: new Date().toISOString(),
       }
@@ -265,7 +320,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch {
       // cache is best-effort
     }
-  }, [user, organization, role, isDemo, state])
+  }, [user, organization, role, isDemo, isAdmin, state])
 
   const clearLocalSession = useCallback(() => {
     stateRef.current = null
@@ -401,6 +456,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           organization: me.organization,
           role: me.role,
           isDemo: Boolean(me.organization?.isDemo ?? me.isDemo),
+          isAdmin: me.isAdmin,
         })
         await loadWorkspaceForSession(me.organization)
         setAuthStatus('authenticated')
@@ -412,6 +468,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             organization: cache.organization,
             role: cache.role,
             isDemo: cache.isDemo,
+            isAdmin: cache.isAdmin,
           })
           applySnapshot(cache.snapshot, { preserveLocal: false, offline: true })
           setAuthStatus('authenticated')
@@ -456,6 +513,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         organization: res.organization,
         role: res.role,
         isDemo: Boolean(res.organization?.isDemo),
+        isAdmin: res.isAdmin,
       })
       await loadWorkspaceForSession(res.organization)
       setAuthStatus('authenticated')
@@ -466,7 +524,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const signup = useCallback(async (name: string, email: string, password: string) => {
     const res = await apiPost<SessionInfo>('/auth/signup', { name, email, password })
     if (!res.user) throw new ApiError(500, 'SIGNUP_FAILED', 'Could not create account.')
-    setSession({ user: res.user, organization: null, role: null, isDemo: false })
+    setSession({ user: res.user, organization: null, role: null, isDemo: false, isAdmin: res.isAdmin })
     stateRef.current = null
     setState(null)
     setAuthStatus('authenticated')
@@ -481,6 +539,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         organization: res.organization,
         role: res.role ?? 'owner',
         isDemo: true,
+        isAdmin: res.isAdmin,
       })
       await loadWorkspaceForSession(res.organization)
       setAuthStatus('authenticated')
@@ -908,6 +967,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       organization,
       role,
       isDemo,
+      isAdmin,
       state,
       vertical: state ? VERTICALS[state.verticalId] : null,
       toasts,
@@ -954,7 +1014,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       addBranch,
     }),
     [
-      authStatus, user, organization, role, isDemo, state, toasts, queue, toast, dismissToast, login, signup, demoLogin, logout,
+      authStatus, user, organization, role, isDemo, isAdmin, state, toasts, queue, toast, dismissToast, login, signup, demoLogin, logout,
       createWorkspace, resetWorkspace, refreshWorkspace, setBranch, setOffline, toggleTheme, setLang, setSettings, sale,
       createPaymentIntent, simulatePaymentIntent, updateKds, holdOrder, dropHeldOrder, updateTable, updateRoomStatus, addBooking,
       setBookingStatus, adjustStock, receivePurchase, paySupplier, addItem, updateItem, deleteItem, addCustomer,

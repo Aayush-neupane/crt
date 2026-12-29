@@ -3,6 +3,7 @@ import {
   clearSessionCookie,
   createSession,
   hashPassword,
+  isPlatformAdmin,
   pruneExpiredSessions,
   requireAuth,
   resolveAuth,
@@ -42,6 +43,7 @@ export function authRoutes({ db, config }: Deps) {
     const user = get<Row>(db, 'SELECT id, name, email FROM users WHERE id = ?', userId)
     return user ? { id: user.id as string, name: user.name as string, email: user.email as string } : null
   }
+  const adminFlag = (userId: string, email: string) => isPlatformAdmin(db, config, { userId, email })
 
   app.post('/signup', authLimit, async (c) => {
     const body = await parseBody(c, signupSchema)
@@ -66,7 +68,7 @@ export function authRoutes({ db, config }: Deps) {
       userAgent: c.req.header('user-agent'),
     })
     setSessionCookie(c, session.token, config)
-    return c.json({ data: { user: userResponse(userId), organization: null, role: null } }, 201)
+    return c.json({ data: { user: userResponse(userId), organization: null, role: null, isAdmin: adminFlag(userId, body.email) } }, 201)
   })
 
   app.post('/login', authLimit, async (c) => {
@@ -93,6 +95,7 @@ export function authRoutes({ db, config }: Deps) {
         user: userResponse(user.id),
         organization: membership ? workspaceMeta(db, membership.org_id) : null,
         role: membership?.role ?? null,
+        isAdmin: adminFlag(user.id, user.email),
       },
     })
   })
@@ -128,6 +131,7 @@ export function authRoutes({ db, config }: Deps) {
         user: userResponse(userId),
         organization: workspaceMeta(db, orgId),
         role: 'owner',
+        isAdmin: false,
       },
     })
   })
@@ -141,13 +145,14 @@ export function authRoutes({ db, config }: Deps) {
 
   app.get('/me', (c) => {
     const auth = resolveAuth(c, db)
-    if (!auth) return c.json({ data: { user: null, organization: null, role: null, isDemo: false } })
+    if (!auth) return c.json({ data: { user: null, organization: null, role: null, isDemo: false, isAdmin: false } })
     return c.json({
       data: {
         user: userResponse(auth.userId),
         organization: auth.orgId ? workspaceMeta(db, auth.orgId) : null,
         role: auth.role,
         isDemo: auth.isDemo,
+        isAdmin: adminFlag(auth.userId, auth.email),
       },
     })
   })

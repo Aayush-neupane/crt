@@ -15,6 +15,7 @@ import {
   Moon,
   Search,
   Settings,
+  ShieldCheck,
   ShoppingCart,
   Sun,
   UserCog,
@@ -44,9 +45,11 @@ interface NavItem {
   icon: typeof LayoutDashboard
   area?: Area | Area[]
   always?: boolean
+  adminOnly?: boolean
 }
 
-function canSee(role: Role | null, item: NavItem) {
+function canSee(role: Role | null, item: NavItem, isAdmin: boolean) {
+  if (item.adminOnly && !isAdmin) return false
   if (item.always) return true
   if (!item.area) return true
   const areas = Array.isArray(item.area) ? item.area : [item.area]
@@ -58,6 +61,7 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
     user,
     role,
     isDemo,
+    isAdmin,
     pendingCount,
     setBranch,
     setOffline,
@@ -115,13 +119,16 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
       },
       {
         label: t('app.setup'),
-        items: [{ to: '/app/settings', label: t('app.settings'), icon: Settings, area: 'settings' }],
+        items: [
+          { to: '/app/settings', label: t('app.settings'), icon: Settings, area: 'settings' },
+          { to: '/admin', label: 'Admin console', icon: ShieldCheck, adminOnly: true },
+        ],
       },
     ]
     return raw
-      .map((g) => ({ ...g, items: g.items.filter((item) => canSee(role, item)) }))
+      .map((g) => ({ ...g, items: g.items.filter((item) => canSee(role, item, isAdmin)) }))
       .filter((g) => g.items.length > 0)
-  }, [lang, vertical, role])
+  }, [lang, vertical, role, isAdmin])
 
   const signOut = async () => {
     if (pendingCount > 0 && !window.confirm(`You have ${pendingCount} unsynced offline sale${pendingCount === 1 ? '' : 's'}. Signing out will discard the queue. Continue?`)) {

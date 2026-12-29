@@ -367,4 +367,12 @@ CREATE TABLE payment_intents (
 );
 `,
   },
+  {
+    version: 2,
+    name: 'platform_admin',
+    sql: `
+ALTER TABLE users ADD COLUMN is_platform_admin INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE organizations ADD COLUMN suspended_at TEXT;
+`,
+  },
 ]

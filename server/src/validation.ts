@@ -279,3 +279,12 @@ export const reportQuerySchema = z.object({
   period: z.enum(['today', '7d', '30d']).default('30d'),
   branch: z.string().default('all'),
 })
+
+export const adminOrgQuerySchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  filter: z.enum(['all', 'demo', 'live', 'suspended']).optional(),
+})
+
+export const adminOrgUpdateSchema = z.object({
+  suspended: z.boolean(),
+})

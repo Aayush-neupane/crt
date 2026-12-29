@@ -8,6 +8,7 @@ import { Button, ToastViewport } from './components/ui'
 import { can, ROLE_LABELS, type Area } from './lib/permissions'
 import { WorkspaceProvider, useWorkspace } from './lib/store'
 import Accounting from './pages/Accounting'
+import Admin from './pages/Admin'
 import Catalogue from './pages/Catalogue'
 import Customers from './pages/Customers'
 import Dashboard from './pages/Dashboard'
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/start" element={<ProtectedStart />} />
+          <Route path="/admin" element={<Admin />} />
           <Route path="/app" element={<ProtectedApp />}>
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />

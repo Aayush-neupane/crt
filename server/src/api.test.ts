@@ -49,12 +49,13 @@ function makeClient(app: ReturnType<typeof createApp>): TestClient {
   }
 }
 
-function setup() {
+function setup(env: Record<string, string> = {}) {
   const config = loadConfig({
     NODE_ENV: 'test',
     BCRYPT_ROUNDS: '4',
     PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret',
     SERVE_STATIC: 'false',
+    ...env,
   })
   // Force in-memory DB for tests
   const db = openDb(':memory:')
@@ -552,5 +553,90 @@ describe('API: vertical operations and demo lifecycle', () => {
     const replaced = await demo.client.call('POST', '/workspace', { vertical: 'hotel' })
     expect(replaced.status).toBe(200)
     expect(replaced.body.data.snapshot.verticalId).toBe('hotel')
+  })
+})
+
+
+describe('API: platform admin console', () => {
+  it('blocks regular members and lets allowlisted admins inspect and moderate tenants', async () => {
+    const ctx = setup({ ADMIN_EMAILS: 'boss@example.com' })
+    const owner = ctx.client
+    const signup = await owner.call('POST', '/auth/signup', { name: 'Owner', email: 'owner@example.com', password: 'password123' })
+    expect(signup.body.data.isAdmin).toBe(false)
+    const ws = await owner.call('POST', '/workspace', { vertical: 'retail', orgName: 'Shop One', branchName: 'Main' })
+    expect(ws.status).toBe(201)
+
+    const denied = await owner.call('GET', '/admin/overview')
+    expect(denied.status).toBe(403)
+    expect(denied.body.error.code).toBe('ADMIN_REQUIRED')
+
+    const admin = makeClient(ctx.app)
+    const adminSignup = await admin.call('POST', '/auth/signup', { name: 'Boss', email: 'boss@example.com', password: 'password123' })
+    expect(adminSignup.body.data.isAdmin).toBe(true)
+    const me = await admin.call('GET', '/auth/me')
+    expect(me.body.data.isAdmin).toBe(true)
+
+    const overview = await admin.call('GET', '/admin/overview')
+    expect(overview.status).toBe(200)
+    expect(overview.body.data.stats.organizations).toBe(1)
+    expect(overview.body.data.signupsByDay).toHaveLength(14)
+
+    const orgs = await admin.call('GET', '/admin/organizations?filter=live')
+    expect(orgs.body.data.organizations).toHaveLength(1)
+    const orgId = orgs.body.data.organizations[0].id as string
+    expect(orgs.body.data.organizations[0].name).toBe('Shop One')
+
+    const users = await admin.call('GET', '/admin/users')
+    expect(users.body.data.users.length).toBeGreaterThanOrEqual(2)
+
+    const suspended = await admin.call('PATCH', `/admin/organizations/${orgId}`, { suspended: true })
+    expect(suspended.status).toBe(200)
+    expect(suspended.body.data.organization.suspendedAt).toBeTruthy()
+
+    // Suspending revokes the owner's session, and a fresh login cannot open the workspace.
+    const afterSuspend = await owner.call('GET', '/workspace')
+    expect(afterSuspend.status).toBe(401)
+    const relogin = await owner.call('POST', '/auth/login', { email: 'owner@example.com', password: 'password123' })
+    expect(relogin.status).toBe(200)
+    const blocked = await owner.call('GET', '/workspace')
+    expect(blocked.status).toBe(403)
+    expect(blocked.body.error.code).toBe('WORKSPACE_SUSPENDED')
+
+    const reactivated = await admin.call('PATCH', `/admin/organizations/${orgId}`, { suspended: false })
+    expect(reactivated.body.data.organization.suspendedAt).toBeNull()
+    const reopened = await owner.call('GET', '/workspace')
+    expect(reopened.status).toBe(200)
+
+    const activity = await admin.call('GET', '/admin/activity')
+    expect(activity.body.data.activity.some((a: Json) => String(a.action).includes('suspended'))).toBe(true)
+  })
+
+  it('deletes demo workspaces and cleans expired demos', async () => {
+    const ctx = setup({ ADMIN_EMAILS: 'boss@example.com' })
+    const demo = makeClient(ctx.app)
+    const demoLogin = await demo.call('POST', '/auth/demo', { vertical: 'salon' })
+    expect(demoLogin.status).toBe(200)
+    const demoOrgId = demoLogin.body.data.organization.id as string
+
+    const admin = makeClient(ctx.app)
+    await admin.call('POST', '/auth/signup', { name: 'Boss', email: 'boss@example.com', password: 'password123' })
+
+    const list = await admin.call('GET', '/admin/organizations?filter=demo')
+    expect(list.body.data.organizations.some((o: Json) => o.id === demoOrgId)).toBe(true)
+
+    const removed = await admin.call('DELETE', `/admin/organizations/${demoOrgId}`)
+    expect(removed.status).toBe(200)
+    const after = await admin.call('GET', '/admin/organizations?filter=demo')
+    expect(after.body.data.organizations).toHaveLength(0)
+
+    const live = await admin.call('POST', '/workspace', { vertical: 'gym', orgName: 'Real Gym', branchName: 'Main' })
+    expect(live.status).toBe(201)
+    const liveOrgId = live.body.data.snapshot ? (await admin.call('GET', '/admin/organizations?filter=live')).body.data.organizations[0].id : ''
+    const denyDelete = await admin.call('DELETE', `/admin/organizations/${liveOrgId}`)
+    expect(denyDelete.status).toBe(400)
+
+    const cleanup = await admin.call('POST', '/admin/demo/cleanup')
+    expect(cleanup.status).toBe(200)
+    expect(cleanup.body.data.removed).toBe(0)
   })
 })

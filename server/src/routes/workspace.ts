@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import {
   PERMISSIONS,
+  assertNotSuspended,
   orgAuth,
   requireAuth,
   requireOrg,
@@ -50,6 +51,7 @@ export function workspaceRoutes({ db, config }: Deps) {
   app.get('/', (c) => {
     const auth = c.get('auth')
     if (!auth.orgId || !auth.role) throw notFound('No workspace yet.', 'NO_WORKSPACE')
+    assertNotSuspended(db, auth.orgId)
     return snapshotResponse(c, db, auth.orgId, {
       organization: workspaceMeta(db, auth.orgId),
       role: auth.role,

@@ -28,12 +28,12 @@ export function AuthShell({
         </div>
 
         <div className="relative">
-          <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-lime">Built for Nepali business</div>
-          <h2 className="mt-5 max-w-[380px] font-display text-[2.7rem] font-normal leading-[1.04] tracking-[-0.01em] text-white">
-            The ledger behind every Nepali business.
+          <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-lime">One roof · Six trades</div>
+          <h2 className="mt-5 max-w-[400px] pb-2 font-display text-[clamp(2.6rem,3.6vw,3.4rem)] font-medium leading-[1.0] tracking-[-0.025em] text-white">
+            Every hisab, <span className="font-normal italic text-lime">under one roof.</span>
           </h2>
           <p className="mt-5 max-w-[340px] text-[13px] leading-relaxed text-sidebar-muted">
-            One operating system for billing, stock, VAT, guests and staff — from a single counter to a chain of branches.
+            Billing, stock, VAT, khata and staff for Nepali businesses. From a single counter to a chain of branches.
           </p>
           <div className="mt-10 border-t border-white/10">
             {[
@@ -53,6 +53,8 @@ export function AuthShell({
           <span>Kathmandu · Asia/Kathmandu</span>
           <span>NPR · 13% VAT</span>
         </div>
+        <div className="pointer-events-none absolute -bottom-16 -right-16 size-64 rounded-full border border-white/[0.06]" aria-hidden="true" />
+        <div className="pointer-events-none absolute -bottom-6 -right-6 size-40 rounded-full border border-lime/10" aria-hidden="true" />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -78,8 +80,8 @@ export function AuthShell({
           </div>
         </main>
 
-        <footer className="px-5 pb-6 text-center font-mono text-[10px] uppercase tracking-[0.1em] text-muted/80 sm:px-8 lg:px-12">
-          © {new Date().getFullYear()} Khatalaya · Demo data stays on your own workspace
+        <footer className="px-5 pb-6 text-center font-mono text-[10px] uppercase tracking-[0.1em] text-muted sm:px-8 lg:px-12">
+          © {new Date().getFullYear()} Khatalaya · Built in Nepal
         </footer>
       </div>
     </div>

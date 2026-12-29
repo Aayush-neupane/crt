@@ -10,6 +10,7 @@ import type { Config } from './config'
 import { AppError, notFound } from './http'
 import { rateLimit } from './rateLimit'
 import { nowIso } from './utils'
+import { adminRoutes } from './routes/admin'
 import { authRoutes } from './routes/auth'
 import { operationsRoutes } from './routes/operations'
 import { salesRoutes } from './routes/sales'
@@ -103,6 +104,7 @@ export function createApp({ db, config }: AppDeps) {
     }
   })
   api.route('/auth', authRoutes({ db, config }))
+  api.route('/admin', adminRoutes({ db, config }))
   api.route('/workspace', workspaceRoutes({ db, config }))
   api.route('/team', teamRoutes({ db, config }))
   api.route('/webhooks', webhookRoutes({ db, config }))

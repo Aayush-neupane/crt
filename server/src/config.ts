@@ -18,6 +18,9 @@ export interface Config {
   serveStatic: boolean
   staticRoot: string
   demoRetentionHours: number
+  adminEmails: string[]
+  emailFrom: string
+  resendApiKey: string
 }
 
 type EnvMap = Record<string, string | undefined>
@@ -55,5 +58,11 @@ export function loadConfig(env: EnvMap = process.env): Config {
     serveStatic: env.SERVE_STATIC !== 'false',
     staticRoot: env.STATIC_ROOT ?? path.resolve(process.cwd(), 'dist'),
     demoRetentionHours: Number(env.DEMO_RETENTION_HOURS ?? 24),
+    adminEmails: (env.ADMIN_EMAILS ?? '')
+      .split(',')
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean),
+    emailFrom: env.EMAIL_FROM ?? 'Khatalaya <hello@khatalaya.app>',
+    resendApiKey: env.RESEND_API_KEY ?? '',
   }
 }

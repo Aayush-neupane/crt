@@ -147,6 +147,7 @@ export const requireOrg: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!auth?.orgId || !auth.role) {
     throw forbidden('Create or select a workspace first.', 'NO_WORKSPACE')
   }
+  assertNotSuspended(c.get('db'), auth.orgId)
   await next()
 }
 
@@ -157,6 +158,7 @@ export const requireMember: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!auth.orgId || !auth.role) {
     throw forbidden('Create or select a workspace first.', 'NO_WORKSPACE')
   }
+  assertNotSuspended(c.get('db'), auth.orgId)
   await next()
 }
 
@@ -167,6 +169,35 @@ export function requireRole(...roles: Role[]): MiddlewareHandler<AppEnv> {
       throw forbidden('Your role does not allow this action.', 'ROLE_FORBIDDEN')
     }
     await next()
+  }
+}
+
+export function isPlatformAdmin(
+  db: Db,
+  config: Pick<Config, 'adminEmails'>,
+  user: { userId?: string; id?: string; email: string },
+) {
+  if (config.adminEmails.includes(user.email.trim().toLowerCase())) return true
+  const userId = user.userId ?? user.id
+  if (!userId) return false
+  const row = get<{ is_platform_admin: number }>(db, 'SELECT is_platform_admin FROM users WHERE id = ?', userId)
+  return Boolean(row?.is_platform_admin)
+}
+
+export const requirePlatformAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const auth = resolveAuth(c, c.get('db'))
+  if (!auth) throw unauthorized()
+  if (!isPlatformAdmin(c.get('db'), c.get('config'), auth)) {
+    throw forbidden('Platform admin access is required.', 'ADMIN_REQUIRED')
+  }
+  c.set('auth', auth)
+  await next()
+}
+
+export function assertNotSuspended(db: Db, orgId: string) {
+  const row = get<{ suspended_at: string | null }>(db, 'SELECT suspended_at FROM organizations WHERE id = ?', orgId)
+  if (row?.suspended_at) {
+    throw forbidden('This workspace is suspended. Contact Khatalaya support.', 'WORKSPACE_SUSPENDED')
   }
 }
 
