@@ -81,8 +81,8 @@ export default function Settings() {
   const [addOpen, setAddOpen] = useState(false)
   const [memberName, setMemberName] = useState('')
   const [memberEmail, setMemberEmail] = useState('')
-  const [memberPassword, setMemberPassword] = useState('')
   const [memberRole, setMemberRole] = useState<Role>('cashier')
+  const [inviteLink, setInviteLink] = useState('')
   const [memberError, setMemberError] = useState('')
   const [memberSaving, setMemberSaving] = useState(false)
   const [roleBusy, setRoleBusy] = useState<string | null>(null)
@@ -214,9 +214,9 @@ export default function Settings() {
   const openAddMember = () => {
     setMemberName('')
     setMemberEmail('')
-    setMemberPassword('')
     setMemberRole('cashier')
     setMemberError('')
+    setInviteLink('')
     setAddOpen(true)
   }
 
@@ -228,15 +228,19 @@ export default function Settings() {
     }
     setMemberSaving(true)
     try {
-      const res = await apiPost<{ members: TeamMember[] }>('/team', {
+      const res = await apiPost<{ members: TeamMember[]; invite?: { devLink?: string; email: string; delivery: string } }>('/team', {
         name: memberName.trim(),
         email: memberEmail.trim(),
-        password: memberPassword || undefined,
         role: memberRole,
       })
       setMembers(res.members)
-      toast(`${memberName.trim()} added as ${ROLE_LABELS[memberRole].toLowerCase()}.`, 'success')
-      setAddOpen(false)
+      if (res.invite?.devLink) {
+        setInviteLink(res.invite.devLink)
+        toast(`${memberName.trim()} added. Share the invite link to set their password.`, 'success')
+      } else {
+        toast(`Invite email sent to ${memberEmail.trim()}.`, 'success')
+        setAddOpen(false)
+      }
     } catch (err) {
       if (err instanceof ApiError) setMemberError(err.message)
       else setMemberError(errorMessage(err))
@@ -486,7 +490,7 @@ export default function Settings() {
               ))}
             </div>
             <p className="mt-4 rounded-[10px] bg-surface-2 px-3 py-2.5 text-[10px] leading-relaxed text-muted">
-              New members sign in with the email and temporary password you set here. Invite emails and SSO can be layered on top in production.
+              New members receive an expiring invite link (7 days) to set their own password. If email delivery is not configured, copy the link shown after adding them.
             </p>
           </Card>
         </div>
@@ -712,36 +716,58 @@ export default function Settings() {
       <Modal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Add team member"
-        subtitle="They can sign in immediately with this email and temporary password"
+        title={inviteLink ? 'Invite ready' : 'Invite a team member'}
+        subtitle={inviteLink ? 'Send this link to your teammate. It expires in 7 days and works once.' : 'They will set their own password through a secure invite link.'}
         size="md"
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button onClick={() => void addMember()} disabled={memberSaving || !memberName.trim() || !memberEmail.trim()}>
-              {memberSaving ? 'Adding…' : 'Add member'}
-            </Button>
-          </>
+          inviteLink ? (
+            <Button onClick={() => setAddOpen(false)}>Done</Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
+              <Button onClick={() => void addMember()} disabled={memberSaving || !memberName.trim() || !memberEmail.trim()}>
+                {memberSaving ? 'Sending…' : 'Send invite'}
+              </Button>
+            </>
+          )
         }
       >
-        <div className="space-y-3.5">
-          {memberError && (
-            <div role="alert" className="rounded-[10px] border border-danger/25 bg-danger/[0.06] px-3.5 py-2.5 text-xs text-danger">
-              {memberError}
+        {inviteLink ? (
+          <div className="space-y-3.5">
+            <div className="rounded-xl border border-ok/25 bg-ok/[0.06] px-3.5 py-3 text-xs leading-relaxed text-ink-soft">
+              <span className="font-medium text-ink">{memberName.trim()}</span> was added as {ROLE_LABELS[memberRole].toLowerCase()}. Share this invite link so they can set a password and sign in.
             </div>
-          )}
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Full name">
-              <Input value={memberName} onChange={(e) => setMemberName(e.target.value)} placeholder="e.g. Sita Gurung" maxLength={60} />
-            </Field>
-            <Field label="Email">
-              <Input type="email" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} placeholder="name@business.com.np" />
-            </Field>
+            <div className="rounded-xl border border-line bg-surface-2 p-3">
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Invite link</div>
+              <div className="mt-1.5 break-all font-mono text-[11px] text-ink-soft">{inviteLink}</div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(inviteLink).then(() => toast('Invite link copied.', 'success')).catch(() => toast('Could not copy automatically. Select the link above.', 'error'))
+                }}
+              >
+                Copy link
+              </Button>
+              <span className="self-center text-[10px] text-muted">Email provider is not configured, so the link is shown here instead.</span>
+            </div>
           </div>
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Temporary password" hint="Required for new users · min 8 characters">
-              <Input type="password" value={memberPassword} onChange={(e) => setMemberPassword(e.target.value)} autoComplete="new-password" />
-            </Field>
+        ) : (
+          <div className="space-y-3.5">
+            {memberError && (
+              <div role="alert" className="rounded-[10px] border border-danger/25 bg-danger/[0.06] px-3.5 py-2.5 text-xs text-danger">
+                {memberError}
+              </div>
+            )}
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Field label="Full name">
+                <Input value={memberName} onChange={(e) => setMemberName(e.target.value)} placeholder="e.g. Sita Gurung" maxLength={60} />
+              </Field>
+              <Field label="Email">
+                <Input type="email" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} placeholder="name@business.com.np" />
+              </Field>
+            </div>
             <Field label="Role">
               <Select value={memberRole} onChange={(e) => setMemberRole(e.target.value as Role)}>
                 {ROLE_ORDER.map((r) => (
@@ -749,11 +775,11 @@ export default function Settings() {
                 ))}
               </Select>
             </Field>
+            <div className="rounded-[10px] bg-surface-2 px-3.5 py-3 text-[11px] leading-relaxed text-muted">
+              <span className="font-medium text-ink-soft">{ROLE_LABELS[memberRole]}:</span> {ROLE_DESCRIPTIONS[memberRole]}
+            </div>
           </div>
-          <div className="rounded-[10px] bg-surface-2 px-3.5 py-3 text-[11px] leading-relaxed text-muted">
-            <span className="font-medium text-ink-soft">{ROLE_LABELS[memberRole]}:</span> {ROLE_DESCRIPTIONS[memberRole]}
-          </div>
-        </div>
+        )}
       </Modal>
     </div>
   )

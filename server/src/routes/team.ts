@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import {
   PERMISSIONS,
+  createAuthToken,
   hashPassword,
   orgAuth,
   requireAuth,
@@ -12,7 +13,8 @@ import {
 import { all, get, run, transaction, type Db } from '../db'
 import { audit } from '../domain'
 import { badRequest, conflict, notFound, parseBody } from '../http'
-import { newId, nowIso } from '../utils'
+import { sendNotification } from '../notify'
+import { newId, nowIso, randomToken } from '../utils'
 import { teamCreateSchema, teamUpdateSchema } from '../validation'
 import type { Deps } from './shared'
 
@@ -55,14 +57,11 @@ export function teamRoutes({ db, config }: Deps) {
       const membership = get<{ org_id: string }>(db, 'SELECT org_id FROM org_members WHERE user_id = ? LIMIT 1', existing.id)
       if (membership) throw conflict('That email already belongs to a workspace.', 'EMAIL_IN_ORG')
     }
-    if (!existing && !body.password) {
-      throw badRequest('Set a temporary password for the new team member.', 'PASSWORD_REQUIRED', {
-        password: 'Password is required for a new user.',
-      })
-    }
-    const passwordHash = !existing && body.password ? await hashPassword(body.password, config.bcryptRounds) : null
+    const inviteMode = !body.password
+    const temporaryPassword = inviteMode ? randomToken(24) : (body.password as string)
+    const passwordHash = !existing ? await hashPassword(temporaryPassword, config.bcryptRounds) : null
+    let userId = ''
     transaction(db, () => {
-      let userId: string
       if (existing) {
         userId = existing.id
       } else {
@@ -87,7 +86,26 @@ export function teamRoutes({ db, config }: Deps) {
       )
       audit(db, auth, `Added team member ${body.name} (${body.role})`, 'Team', { userId })
     })
-    return c.json({ data: { members: listMembers(db, auth.orgId) } }, 201)
+    let invite: Record<string, unknown> | undefined
+    if (inviteMode) {
+      const { token, expiresAt } = createAuthToken(db, userId, 'invite', 7 * 86400_000, { role: body.role, orgId: auth.orgId })
+      const link = `${config.appOrigin}/invite?token=${encodeURIComponent(token)}`
+      const org = get<{ name: string }>(db, 'SELECT name FROM organizations WHERE id = ?', auth.orgId)
+      const delivery = await sendNotification(db, config, {
+        orgId: auth.orgId,
+        channel: 'email',
+        recipient: body.email,
+        subject: `You are invited to ${org?.name ?? 'a Khatalaya workspace'}`,
+        body: `Hi ${body.name},\n\n${auth.name} added you to ${org?.name ?? 'their workspace'} on Khatalaya as ${body.role}.\n\nSet your password and sign in here (link valid for 7 days):\n\n${link}\n\nKhatalaya`,
+      })
+      invite = {
+        email: body.email,
+        expiresAt,
+        delivery: delivery.status,
+        ...(config.nodeEnv !== 'production' && delivery.status !== 'sent' ? { devToken: token, devLink: link } : {}),
+      }
+    }
+    return c.json({ data: { members: listMembers(db, auth.orgId), ...(invite ? { invite } : {}) } }, 201)
   })
 
   app.patch('/:userId', async (c) => {

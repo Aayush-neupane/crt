@@ -25,7 +25,7 @@ import {
   updateRoomStatus,
   updateTableStatus,
 } from '../domain'
-import { parseBody } from '../http'
+import { badRequest, parseBody } from '../http'
 import {
   bookingSchema,
   bookingStatusSchema,
@@ -36,6 +36,7 @@ import {
   itemUpdateSchema,
   membershipRenewSchema,
   purchaseSchema,
+  reminderSchema,
   roomStatusSchema,
   staffCreateSchema,
   stockAdjustSchema,
@@ -44,7 +45,7 @@ import {
 } from '../validation'
 import { snapshotResponse, type Deps } from './shared'
 
-export function operationsRoutes({ db }: Deps) {
+export function operationsRoutes({ db, config }: Deps) {
   const app = new Hono<AppEnv>()
 
   /* Inventory, purchases & suppliers */
@@ -108,10 +109,18 @@ export function operationsRoutes({ db }: Deps) {
     return snapshotResponse(c, db, auth.orgId)
   })
 
-  app.post('/customers/:id/reminders', requireMember, requireRole(...PERMISSIONS.customers), (c) => {
+  app.post('/customers/:id/reminders', requireMember, requireRole(...PERMISSIONS.customers), async (c) => {
     const auth = orgAuth(c)
-    sendReminder(db, auth, c.req.param('id'))
-    return snapshotResponse(c, db, auth.orgId)
+    let raw: unknown = {}
+    try {
+      raw = await c.req.json()
+    } catch {
+      raw = {}
+    }
+    const parsed = reminderSchema.safeParse(raw ?? {})
+    if (!parsed.success) throw badRequest('Invalid reminder request.', 'VALIDATION_ERROR')
+    const result = await sendReminder(db, config, auth, c.req.param('id'), parsed.data.channel)
+    return snapshotResponse(c, db, auth.orgId, { reminder: result })
   })
 
   app.post('/customers/:id/membership/renew', requireMember, requireRole(...PERMISSIONS.customers), async (c) => {

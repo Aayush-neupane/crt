@@ -6,6 +6,7 @@ import type { AuthContext, Role } from './auth'
 import { get, run, transaction, type Db } from './db'
 import { badRequest, conflict, forbidden, notFound, AppError } from './http'
 import type { Config } from './config'
+import { sendNotification } from './notify'
 import {
   kathmanduDate,
   kathmanduTime,
@@ -688,11 +689,27 @@ export function recordCreditPayment(db: Db, auth: OrgAuth, customerId: string, i
   })
 }
 
-export function sendReminder(db: Db, auth: OrgAuth, customerId: string) {
-  const customer = get<Row>(db, 'SELECT name FROM customers WHERE org_id = ? AND id = ?', auth.orgId, customerId)
+export async function sendReminder(db: Db, config: Config, auth: OrgAuth, customerId: string, channel?: 'email' | 'sms' | 'whatsapp') {
+  const customer = get<Row>(db, 'SELECT name, phone, email, credit_balance FROM customers WHERE org_id = ? AND id = ?', auth.orgId, customerId)
   if (!customer) throw notFound('Customer not found.')
+  const org = getOrg(db, auth.orgId)
+  const due = round2(Number(customer.credit_balance ?? 0))
+  const useChannel = channel ?? (customer.email ? 'email' : 'sms')
+  const recipient = useChannel === 'email' ? (customer.email as string | null) : (customer.phone as string | null)
+  const message = `Namaste ${customer.name}, this is a friendly reminder from ${org.name}. Your udhaaro balance is NPR ${due.toLocaleString('en-IN')}. Please settle when convenient. Dhanyabad.`
+  let delivery: Awaited<ReturnType<typeof sendNotification>> | null = null
+  if (recipient) {
+    delivery = await sendNotification(db, config, {
+      orgId: auth.orgId,
+      channel: useChannel,
+      recipient,
+      subject: `${org.name}: udhaaro reminder`,
+      body: message,
+    })
+  }
   run(db, 'UPDATE customers SET last_reminder_at = ? WHERE org_id = ? AND id = ?', nowIso(), auth.orgId, customerId)
-  audit(db, auth, `Sent credit reminder to ${customer.name}`, 'Khata')
+  audit(db, auth, `Sent credit reminder to ${customer.name}${delivery ? ` (${useChannel})` : ' (no contact on file)'}`, 'Khata')
+  return { channel: recipient ? useChannel : null, delivery: delivery?.status ?? null, amount: due }
 }
 
 export function renewMembership(db: Db, auth: OrgAuth, customerId: string, days = 30) {

@@ -13,8 +13,11 @@ import Catalogue from './pages/Catalogue'
 import Customers from './pages/Customers'
 import Dashboard from './pages/Dashboard'
 import Inventory from './pages/Inventory'
+import ForgotPassword from './pages/ForgotPassword'
+import Invite from './pages/Invite'
 import Landing from './pages/Landing'
 import Login from './pages/Login'
+import ResetPassword from './pages/ResetPassword'
 import Onboarding from './pages/Onboarding'
 import Operations from './pages/Operations'
 import PosPage from './pages/Pos'
@@ -92,6 +95,9 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/invite" element={<Invite />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/start" element={<ProtectedStart />} />
           <Route path="/admin" element={<Admin />} />

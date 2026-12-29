@@ -288,3 +288,36 @@ export const adminOrgQuerySchema = z.object({
 export const adminOrgUpdateSchema = z.object({
   suspended: z.boolean(),
 })
+
+export const forgotPasswordSchema = z.object({
+  email,
+})
+
+export const tokenSchema = z.object({
+  token: z.string().min(10).max(300),
+  purpose: z.enum(['reset', 'invite']).optional(),
+})
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(10).max(300),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(200)
+    .regex(/[a-zA-Z]/, 'Password needs at least one letter.')
+    .regex(/\d/, 'Password needs at least one number.'),
+})
+
+export const acceptInviteSchema = z.object({
+  token: z.string().min(10).max(300),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(200)
+    .regex(/[a-zA-Z]/, 'Password needs at least one letter.')
+    .regex(/\d/, 'Password needs at least one number.'),
+})
+
+export const reminderSchema = z.object({
+  channel: z.enum(['email', 'sms', 'whatsapp']).optional(),
+})

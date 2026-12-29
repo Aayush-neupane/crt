@@ -640,3 +640,85 @@ describe('API: platform admin console', () => {
     expect(cleanup.body.data.removed).toBe(0)
   })
 })
+
+
+describe('API: password reset, invites and reminders', () => {
+  it('runs forgot-password and reset-password with single-use tokens', async () => {
+    const ctx = setup()
+    const owner = ctx.client
+    const email = 'reset@example.com'
+    await owner.call('POST', '/auth/signup', { name: 'Reset Owner', email, password: 'password123' })
+    await owner.call('POST', '/workspace', { vertical: 'retail', orgName: 'Reset Shop', branchName: 'Main' })
+
+    const unknown = await owner.call('POST', '/auth/forgot-password', { email: 'nobody@example.com' })
+    expect(unknown.status).toBe(200)
+    expect(unknown.body.data.devToken).toBeUndefined()
+
+    const forgot = await owner.call('POST', '/auth/forgot-password', { email })
+    expect(forgot.status).toBe(200)
+    const token = forgot.body.data.devToken as string
+    expect(token).toBeTruthy()
+
+    const verify = await owner.call('POST', '/auth/verify-reset', { token })
+    expect(verify.body.data.valid).toBe(true)
+    expect(verify.body.data.email).toBe(email)
+
+    const bad = await owner.call('POST', '/auth/reset-password', { token, password: 'short' })
+    expect(bad.status).toBe(400)
+
+    const reset = await owner.call('POST', '/auth/reset-password', { token, password: 'newpassword456' })
+    expect(reset.status).toBe(200)
+
+    const reuse = await owner.call('POST', '/auth/reset-password', { token, password: 'anotherpass789' })
+    expect(reuse.status).toBe(400)
+    expect(reuse.body.error.code).toBe('INVALID_TOKEN')
+
+    const oldLogin = await owner.call('POST', '/auth/login', { email, password: 'password123' })
+    expect(oldLogin.status).toBe(401)
+    const newLogin = await owner.call('POST', '/auth/login', { email, password: 'newpassword456' })
+    expect(newLogin.status).toBe(200)
+
+    const queued = ctx.db.prepare("SELECT COUNT(*) AS count FROM notifications WHERE recipient = ? AND channel = 'email'").get(email) as { count: number }
+    expect(queued.count).toBeGreaterThanOrEqual(1)
+  })
+
+  it('invites a team member without a password and accepts the invite into the workspace', async () => {
+    const ctx = setup()
+    const owner = ctx.client
+    await signupWithWorkspace(owner, 'restaurant')
+
+    const invite = await owner.call('POST', '/team', { name: 'Sita Gurung', email: 'sita@example.com', role: 'cashier' })
+    expect(invite.status).toBe(201)
+    const token = invite.body.data.invite.devToken as string
+    expect(token).toBeTruthy()
+    expect(invite.body.data.invite.email).toBe('sita@example.com')
+
+    const invitee = makeClient(ctx.app)
+    const check = await invitee.call('POST', '/auth/verify-reset', { token, purpose: 'invite' })
+    expect(check.body.data.valid).toBe(true)
+
+    const accept = await invitee.call('POST', '/auth/accept-invite', { token, password: 'sitaspassword1' })
+    expect(accept.status).toBe(200)
+    expect(accept.body.data.role).toBe('cashier')
+    expect(accept.body.data.organization.name).toBe('Test Workspace')
+
+    const ws = await invitee.call('GET', '/workspace')
+    expect(ws.status).toBe(200)
+
+    const reuse = await makeClient(ctx.app).call('POST', '/auth/accept-invite', { token, password: 'sitaspassword2' })
+    expect(reuse.status).toBe(400)
+  })
+
+  it('records customer reminders in the notification outbox', async () => {
+    const ctx = setup()
+    const owner = ctx.client
+    const { snapshot } = await signupWithWorkspace(owner, 'retail')
+    const customer = snapshot.customers.find((c) => c.email) ?? snapshot.customers[0]
+    const res = await owner.call('POST', `/customers/${customer.id}/reminders`)
+    expect(res.status).toBe(200)
+    const updated = (res.body.data.snapshot as WorkspaceState).customers.find((c) => c.id === customer.id)!
+    expect(updated.lastReminderAt).toBeTruthy()
+    const rows = ctx.db.prepare('SELECT COUNT(*) AS count FROM notifications WHERE org_id IS NOT NULL').get() as { count: number }
+    expect(rows.count).toBeGreaterThanOrEqual(1)
+  })
+})

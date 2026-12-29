@@ -219,3 +219,49 @@ export const PERMISSIONS = {
 export function pruneExpiredSessions(db: Db) {
   run(db, 'DELETE FROM sessions WHERE expires_at <= ?', new Date().toISOString())
 }
+
+export type AuthTokenPurpose = 'reset' | 'invite'
+
+export function createAuthToken(db: Db, userId: string, purpose: AuthTokenPurpose, ttlMs: number, meta?: unknown) {
+  const token = randomToken(32)
+  const createdAt = new Date().toISOString()
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString()
+  run(db, 'DELETE FROM auth_tokens WHERE user_id = ? AND purpose = ? AND used_at IS NULL', userId, purpose)
+  run(
+    db,
+    'INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at, created_at, meta) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    newId('tok'),
+    userId,
+    purpose,
+    hashToken(token),
+    expiresAt,
+    createdAt,
+    meta === undefined ? null : JSON.stringify(meta),
+  )
+  return { token, expiresAt }
+}
+
+export function resolveAuthToken(db: Db, token: string, purpose: AuthTokenPurpose) {
+  const row = get<{
+    id: string
+    user_id: string
+    purpose: AuthTokenPurpose
+    expires_at: string
+    used_at: string | null
+    email: string
+    name: string
+  }>(
+    db,
+    `SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at, u.email, u.name
+       FROM auth_tokens t JOIN users u ON u.id = t.user_id
+      WHERE t.token_hash = ? AND t.purpose = ?`,
+    hashToken(token),
+    purpose,
+  )
+  if (!row || row.used_at || row.expires_at <= new Date().toISOString()) return null
+  return row
+}
+
+export function consumeAuthToken(db: Db, tokenId: string) {
+  run(db, 'UPDATE auth_tokens SET used_at = ? WHERE id = ?', new Date().toISOString(), tokenId)
+}

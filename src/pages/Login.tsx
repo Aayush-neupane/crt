@@ -50,7 +50,8 @@ export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
   const { authStatus, state, login, demoLogin, toast } = useWorkspace()
-  const [email, setEmail] = useState('')
+  const query = new URLSearchParams(location.search)
+  const [email, setEmail] = useState(query.get('email') ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -124,6 +125,11 @@ export default function Login() {
       }
     >
       <form onSubmit={submit} className="space-y-4" noValidate>
+        {query.get('reset') === '1' && !error && (
+          <div role="status" className="rounded-[10px] border border-ok/25 bg-ok/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-ok">
+            Password updated. Sign in with your new password.
+          </div>
+        )}
         {error && (
           <div role="alert" className="rounded-[10px] border border-danger/25 bg-danger/[0.06] px-3.5 py-2.5 text-xs leading-relaxed text-danger">
             {error}
@@ -144,6 +150,11 @@ export default function Login() {
         <Field label="Password">
           <PasswordInput value={password} onChange={setPassword} error={fieldErrors.password} autoComplete="current-password" />
         </Field>
+        <div className="-mt-1.5 text-right">
+          <Link to="/forgot-password" className="focus-ring rounded text-[11.5px] font-medium text-muted underline decoration-line-strong underline-offset-4 transition hover:text-ink hover:decoration-ink">
+            Forgot password?
+          </Link>
+        </div>
         <Button type="submit" size="lg" className="w-full" disabled={busy !== null}>
           {busy === 'login' ? <Loader2 className="size-4 animate-spin" /> : null}
           Sign in

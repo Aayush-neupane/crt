@@ -149,6 +149,7 @@ interface StoreValue {
   login: (email: string, password: string) => Promise<void>
   signup: (name: string, email: string, password: string) => Promise<void>
   demoLogin: (vertical?: VerticalId) => Promise<void>
+  acceptInvite: (token: string, password: string) => Promise<void>
   logout: () => Promise<void>
   createWorkspace: (vertical: VerticalId, orgName?: string, branchName?: string) => Promise<boolean>
   resetWorkspace: (vertical?: VerticalId) => Promise<boolean>
@@ -547,6 +548,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [loadWorkspaceForSession, setSession],
   )
 
+  const acceptInvite = useCallback(
+    async (token: string, password: string) => {
+      const res = await apiPost<SessionInfo>('/auth/accept-invite', { token, password })
+      if (!res.user) throw new ApiError(500, 'INVITE_FAILED', 'Could not accept the invite.')
+      setSession({
+        user: res.user,
+        organization: res.organization,
+        role: res.role,
+        isDemo: Boolean(res.organization?.isDemo),
+        isAdmin: res.isAdmin,
+      })
+      await loadWorkspaceForSession(res.organization)
+      setAuthStatus('authenticated')
+    },
+    [loadWorkspaceForSession, setSession],
+  )
+
   const logout = useCallback(async () => {
     try {
       await apiPost('/auth/logout')
@@ -896,7 +914,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const sendReminder = useCallback(
     async (customerId: string) => {
-      const res = await runApi(() => apiPost<SnapshotResponse>(`/customers/${customerId}/reminders`), 'WhatsApp reminder queued (demo).')
+      const res = await runApi(() => apiPost<SnapshotResponse & { reminder?: { channel: string | null; delivery: string | null } }>(`/customers/${customerId}/reminders`))
+      if (res) {
+        const via = res.reminder?.channel === 'email' ? 'Email reminder logged' : res.reminder?.channel ? `${res.reminder.channel === 'sms' ? 'SMS' : 'WhatsApp'} reminder queued` : 'Reminder saved (no email or phone on file)'
+        toast(via + '.', res.reminder?.channel ? 'success' : 'info')
+      }
+      return Boolean(res)
       return Boolean(res)
     },
     [runApi],
@@ -977,6 +1000,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       login,
       signup,
       demoLogin,
+      acceptInvite,
       logout,
       createWorkspace,
       resetWorkspace,
@@ -1014,7 +1038,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       addBranch,
     }),
     [
-      authStatus, user, organization, role, isDemo, isAdmin, state, toasts, queue, toast, dismissToast, login, signup, demoLogin, logout,
+      authStatus, user, organization, role, isDemo, isAdmin, state, toasts, queue, toast, dismissToast, login, signup, demoLogin, acceptInvite, logout,
       createWorkspace, resetWorkspace, refreshWorkspace, setBranch, setOffline, toggleTheme, setLang, setSettings, sale,
       createPaymentIntent, simulatePaymentIntent, updateKds, holdOrder, dropHeldOrder, updateTable, updateRoomStatus, addBooking,
       setBookingStatus, adjustStock, receivePurchase, paySupplier, addItem, updateItem, deleteItem, addCustomer,

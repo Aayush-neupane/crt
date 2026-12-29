@@ -375,4 +375,35 @@ ALTER TABLE users ADD COLUMN is_platform_admin INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE organizations ADD COLUMN suspended_at TEXT;
 `,
   },
+  {
+    version: 3,
+    name: 'auth_tokens_and_notifications',
+    sql: `
+CREATE TABLE auth_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL CHECK(purpose IN ('reset','invite')),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL,
+  meta TEXT
+);
+CREATE INDEX idx_auth_tokens_user ON auth_tokens(user_id);
+
+CREATE TABLE notifications (
+  id TEXT PRIMARY KEY,
+  org_id TEXT,
+  channel TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);
+CREATE INDEX idx_notifications_org ON notifications(org_id, created_at);
+`,
+  },
 ]
