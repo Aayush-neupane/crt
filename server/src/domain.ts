@@ -297,6 +297,170 @@ export function recordSale(db: Db, auth: OrgAuth, input: SaleInput) {
   })
 }
 
+export interface ReturnInput {
+  lines: { itemId: string; qty: number }[]
+  restock?: boolean
+  reason?: string
+}
+
+export function recordReturn(db: Db, auth: OrgAuth, invoiceId: string, input: ReturnInput) {
+  const orgId = auth.orgId
+  return transaction(db, () => {
+    const invoice = get<Row>(db, 'SELECT * FROM invoices WHERE org_id = ? AND id = ?', orgId, invoiceId)
+    if (!invoice) throw notFound('Invoice not found.')
+    if (!input.lines || input.lines.length === 0) throw badRequest('Select at least one item to return.')
+    const invLines = db.prepare('SELECT * FROM invoice_lines WHERE org_id = ? AND invoice_id = ? ORDER BY line_no').all(orgId, invoiceId) as Row[]
+    const lineByItem = new Map(invLines.map((l) => [l.item_id as string, l]))
+    const returnedRows = db
+      .prepare(
+        `SELECT l.item_id, SUM(l.qty) AS qty FROM credit_note_lines l
+           JOIN credit_notes c ON c.org_id = l.org_id AND c.id = l.credit_note_id
+          WHERE c.org_id = ? AND c.invoice_id = ? GROUP BY l.item_id`,
+      )
+      .all(orgId, invoiceId) as Row[]
+    const returnedQty = new Map(returnedRows.map((r) => [r.item_id as string, Number(r.qty)]))
+    const returnedTotalRow = get<Row>(db, 'SELECT COALESCE(SUM(total), 0) AS total FROM credit_notes WHERE org_id = ? AND invoice_id = ?', orgId, invoiceId)
+    const alreadyReturned = Number(returnedTotalRow?.total ?? 0)
+
+    const requested = new Map<string, number>()
+    for (const line of input.lines) {
+      if (!(line.qty > 0)) throw badRequest('Return quantity must be greater than zero.')
+      requested.set(line.itemId, round3((requested.get(line.itemId) ?? 0) + line.qty))
+    }
+
+    const subtotalInvoice = Number(invoice.subtotal)
+    const vatRatio = subtotalInvoice > 0 ? Number(invoice.vat) / subtotalInvoice : 0
+    const prepared: { itemId: string; name: string; qty: number; price: number; cost: number; taxable: number; vat: number; total: number }[] = []
+    for (const [itemId, qty] of requested) {
+      const invLine = lineByItem.get(itemId)
+      if (!invLine) throw badRequest('That item is not part of this invoice.')
+      const remaining = round3(Number(invLine.qty) - (returnedQty.get(itemId) ?? 0))
+      if (qty > remaining + 0.0005) {
+        throw badRequest(`Cannot return ${qty} × ${invLine.name}: only ${remaining} left on this bill.`, 'RETURN_QTY')
+      }
+      const lineGross = qty * Number(invLine.price)
+      const discountShare = subtotalInvoice > 0 ? round2(Number(invoice.discount) * (lineGross / subtotalInvoice)) : 0
+      const taxable = round2(lineGross - discountShare)
+      const vat = round2(taxable * vatRatio)
+      prepared.push({
+        itemId,
+        name: invLine.name,
+        qty,
+        price: Number(invLine.price),
+        cost: Number(invLine.cost),
+        taxable,
+        vat,
+        total: round2(taxable + vat),
+      })
+    }
+
+    const subtotal = round2(prepared.reduce((s, l) => s + l.taxable, 0))
+    const vat = round2(prepared.reduce((s, l) => s + l.vat, 0))
+    let total = round2(prepared.reduce((s, l) => s + l.total, 0))
+    const remainingTotal = round2(Number(invoice.total) - alreadyReturned)
+    if (remainingTotal <= 0.009) throw conflict('This invoice has already been fully returned.', 'ALREADY_RETURNED')
+    if (total > remainingTotal + 0.02) throw conflict('Return amount exceeds the remaining bill value.', 'RETURN_TOTAL')
+    // When the last remaining quantity is returned, absorb rounding so totals reconcile exactly.
+    const fullyReturned = invLines.every((l) => (returnedQty.get(l.item_id) ?? 0) + (requested.get(l.item_id) ?? 0) >= Number(l.qty) - 0.0005)
+    if (fullyReturned && Math.abs(total - remainingTotal) > 0.001) {
+      total = remainingTotal
+    }
+
+    const now = new Date()
+    const nowDateTime = now.toISOString()
+    const year = bsYear(now)
+    const countRow = get<Row>(db, 'SELECT COUNT(*) AS count FROM credit_notes WHERE org_id = ? AND number LIKE ?', orgId, `CN-${year}-%`)
+    const number = `CN-${year}-${String(Number(countRow?.count ?? 0) + 1).padStart(4, '0')}`
+    const id = newId('cn')
+    const restock = input.restock !== false
+
+    run(
+      db,
+      `INSERT INTO credit_notes (org_id, id, number, invoice_id, invoice_number, date, branch_id, customer_id, customer_name, reason, subtotal, vat, total, restock, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      orgId,
+      id,
+      number,
+      invoiceId,
+      invoice.number,
+      nowDateTime,
+      invoice.branch_id,
+      invoice.customer_id ?? null,
+      invoice.customer_name ?? null,
+      optionalText(input.reason),
+      subtotal,
+      vat,
+      total,
+      restock ? 1 : 0,
+      nowDateTime,
+    )
+    prepared.forEach((line, index) => {
+      run(
+        db,
+        'INSERT INTO credit_note_lines (org_id, credit_note_id, line_no, item_id, name, qty, price, cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        orgId,
+        id,
+        index + 1,
+        line.itemId,
+        line.name,
+        line.qty,
+        line.price,
+        line.cost,
+      )
+      if (!restock) return
+      const item = get<Row>(db, 'SELECT * FROM items WHERE org_id = ? AND id = ?', orgId, line.itemId)
+      if (!item) return
+      const recipe = item.recipe ? parseJson<{ inventoryId: string; qty: number }[]>(item.recipe, []) : []
+      if (recipe.length > 0) {
+        for (const part of recipe) {
+          const ing = get<Row>(db, 'SELECT * FROM inventory_items WHERE org_id = ? AND id = ?', orgId, part.inventoryId)
+          if (!ing) continue
+          const delta = round3(part.qty * line.qty)
+          run(db, 'UPDATE inventory_items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?', round3(Number(ing.stock) + delta), nowDateTime, orgId, ing.id)
+          run(
+            db,
+            'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            orgId, newId('mov'), nowDateTime, ing.id, ing.name, 'inventory', 'return', delta, number,
+          )
+        }
+      } else if (item.track_stock) {
+        run(db, 'UPDATE items SET stock = ?, updated_at = ? WHERE org_id = ? AND id = ?', round3(Number(item.stock ?? 0) + line.qty), nowDateTime, orgId, item.id)
+        run(
+          db,
+          'INSERT INTO stock_movements (org_id, id, date, ref_id, name, kind, type, qty, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          orgId, newId('mov'), nowDateTime, item.id, item.name, 'item', 'return', line.qty, number,
+        )
+      }
+    })
+
+    if (invoice.customer_id) {
+      const customer = get<Row>(db, 'SELECT * FROM customers WHERE org_id = ? AND id = ?', orgId, invoice.customer_id)
+      if (customer) {
+        const tenders = invoice.tenders ? parseJson<{ method: string; amount: number }[]>(invoice.tenders, []) : []
+        const creditPortion = tenders.length > 0
+          ? tenders.filter((t) => t.method === 'credit').reduce((s, t) => s + Number(t.amount), 0)
+          : invoice.payment_method === 'credit'
+            ? Number(invoice.total)
+            : 0
+        const creditRatio = Number(invoice.total) > 0 ? creditPortion / Number(invoice.total) : 0
+        const creditReduction = Math.min(Number(customer.credit_balance), round2(total * creditRatio))
+        const points = Math.max(0, Number(customer.points) - Math.floor(total / 100))
+        run(
+          db,
+          'UPDATE customers SET credit_balance = ?, points = ? WHERE org_id = ? AND id = ?',
+          Math.max(0, round2(Number(customer.credit_balance) - creditReduction)),
+          points,
+          orgId,
+          customer.id,
+        )
+      }
+    }
+
+    audit(db, auth, `Credit note ${number} against ${invoice.number} (NPR ${total.toLocaleString('en-IN')})`, 'Return', { creditNoteId: id, invoiceId })
+    return { creditNoteId: id, number, total }
+  })
+}
+
 export function updateKdsStatus(db: Db, auth: OrgAuth, invoiceId: string, status: 'new' | 'preparing' | 'ready' | 'served') {
   const inv = get<Row>(db, 'SELECT id, number, kds_status FROM invoices WHERE org_id = ? AND id = ?', auth.orgId, invoiceId)
   if (!inv) throw notFound('Invoice not found.')

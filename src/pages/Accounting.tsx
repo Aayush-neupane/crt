@@ -6,6 +6,7 @@ import {
   FileText,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   TrendingUp,
@@ -27,6 +28,7 @@ import {
   Select,
   StatCard,
 } from '../components/ui'
+import { round2 } from '../lib/calc'
 import { cn, formatDate, formatDateTime, npr, PAYMENT_SHORT, percentage } from '../lib/format'
 import { translate } from '../lib/i18n'
 import {
@@ -34,6 +36,7 @@ import {
   categoryMix,
   filterInvoices,
   paymentMix,
+  periodCreditNotes,
   periodExpenses,
   periodInvoices,
   periodPurchases,
@@ -283,16 +286,23 @@ function OverviewTab({ period, onOpenVat }: { period: Period; onOpenVat: () => v
 /* --------------------------------- Invoices --------------------------------- */
 
 function InvoicesTab({ period }: { period: Period }) {
-  const { state, syncCbmsNow } = useWorkspace()
+  const { state, syncCbmsNow, recordReturn } = useWorkspace()
   const [query, setQuery] = useState('')
   const [cbms, setCbms] = useState<'all' | 'pending' | 'synced'>('all')
   const [limit, setLimit] = useState(12)
   const [receipt, setReceipt] = useState<Invoice | null>(null)
+  const [returnInv, setReturnInv] = useState<Invoice | null>(null)
+  const [returnQty, setReturnQty] = useState<Record<string, string>>({})
+  const [returnReason, setReturnReason] = useState('')
+  const [returnRestock, setReturnRestock] = useState(true)
+  const [returnError, setReturnError] = useState('')
+  const [returnSaving, setReturnSaving] = useState(false)
   if (!state) return null
 
   const all = periodInvoices(state, period, state.currentBranchId).sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   )
+  const creditNotes = periodCreditNotes(state, period, state.currentBranchId)
   const pendingTotal = all.filter((i) => !i.cbmsSynced).length
   const q = query.trim().toLowerCase()
   const filtered = all.filter((inv) => {
@@ -303,6 +313,74 @@ function InvoicesTab({ period }: { period: Period }) {
   })
   const shown = filtered.slice(0, limit)
 
+  const returnedFor = (invoiceId: string) => {
+    const notes = (state.creditNotes ?? []).filter((cn) => cn.invoiceId === invoiceId)
+    const total = notes.reduce((s, cn) => s + cn.total, 0)
+    const byItem = new Map<string, number>()
+    for (const cn of notes) for (const l of cn.lines) byItem.set(l.itemId, (byItem.get(l.itemId) ?? 0) + l.qty)
+    return { total, byItem }
+  }
+
+  const openReturn = (inv: Invoice) => {
+    const { byItem } = returnedFor(inv.id)
+    const initial: Record<string, string> = {}
+    for (const line of inv.lines) {
+      const remaining = Math.max(0, round2(line.qty - (byItem.get(line.itemId) ?? 0)))
+      initial[line.itemId] = remaining > 0 ? String(remaining) : ''
+    }
+    setReturnQty(initial)
+    setReturnReason('')
+    setReturnRestock(true)
+    setReturnError('')
+    setReturnInv(inv)
+  }
+
+  const returnPreview = (() => {
+    if (!returnInv) return { subtotal: 0, vat: 0, total: 0, count: 0 }
+    const { byItem } = returnedFor(returnInv.id)
+    const vatRatio = returnInv.subtotal > 0 ? returnInv.vat / returnInv.subtotal : 0
+    let subtotal = 0
+    let vat = 0
+    let count = 0
+    for (const line of returnInv.lines) {
+      const max = Math.max(0, line.qty - (byItem.get(line.itemId) ?? 0))
+      const qty = Math.min(max, Math.max(0, Number(returnQty[line.itemId]) || 0))
+      if (qty <= 0) continue
+      count += 1
+      const gross = round2(qty * line.price)
+      const discountShare = returnInv.subtotal > 0 ? round2(returnInv.discount * (gross / returnInv.subtotal)) : 0
+      const taxable = round2(gross - discountShare)
+      subtotal += taxable
+      vat += round2(taxable * vatRatio)
+    }
+    return { subtotal: round2(subtotal), vat: round2(vat), total: round2(subtotal + vat), count }
+  })()
+
+  const submitReturn = async () => {
+    if (!returnInv) return
+    setReturnError('')
+    const lines = returnInv.lines
+      .map((line) => ({ itemId: line.itemId, qty: Number(returnQty[line.itemId]) || 0 }))
+      .filter((l) => l.qty > 0)
+    if (lines.length === 0) {
+      setReturnError('Enter a return quantity for at least one item.')
+      return
+    }
+    const { byItem } = returnedFor(returnInv.id)
+    const over = returnInv.lines.find((line) => {
+      const max = Math.max(0, line.qty - (byItem.get(line.itemId) ?? 0))
+      return (Number(returnQty[line.itemId]) || 0) > max + 0.0005
+    })
+    if (over) {
+      setReturnError(`Cannot return more than the remaining quantity of ${over.name}.`)
+      return
+    }
+    setReturnSaving(true)
+    const ok = await recordReturn(returnInv.id, { lines, restock: returnRestock, reason: returnReason.trim() || undefined })
+    setReturnSaving(false)
+    if (ok) setReturnInv(null)
+  }
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -310,6 +388,7 @@ function InvoicesTab({ period }: { period: Period }) {
           <h2 className="font-display text-base font-semibold text-ink">Sales invoices &amp; tax bills</h2>
           <p className="mt-0.5 text-xs text-muted">
             {all.length} invoices in {PERIOD_LABELS[period].toLowerCase()} · {pendingTotal} pending CBMS sync
+            {creditNotes.length > 0 ? ` · ${creditNotes.length} credit note${creditNotes.length === 1 ? '' : 's'}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -338,7 +417,7 @@ function InvoicesTab({ period }: { period: Period }) {
       ) : (
         <Card className="overflow-hidden">
           <div className="thin-scroll overflow-x-auto">
-            <table className="w-full min-w-[860px] text-left text-sm">
+            <table className="w-full min-w-[900px] text-left text-sm">
               <thead>
                 <tr className="border-b border-line bg-surface-2/50 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
                   <th className="px-4 py-2.5 font-semibold">Invoice</th>
@@ -349,40 +428,60 @@ function InvoicesTab({ period }: { period: Period }) {
                   <th className="px-3 py-2.5 text-right font-semibold">VAT</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Total</th>
                   <th className="px-3 py-2.5 font-semibold">CBMS</th>
-                  <th className="px-4 py-2.5" />
+                  <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {shown.map((inv) => (
-                  <tr key={inv.id} className="transition hover:bg-surface-2/50">
-                    <td className="num px-4 py-3 text-xs font-semibold text-ink">{inv.number}</td>
-                    <td className="num px-3 py-3 text-xs text-muted">{formatDate(inv.date, { day: 'numeric', month: 'short' })}</td>
-                    <td className="px-3 py-3 text-xs text-ink-soft">{inv.customerName ?? 'Walk-in'}</td>
-                    <td className="px-3 py-3">
-                      <Badge tone={inv.paymentMethod === 'credit' ? 'warn' : 'neutral'}>{PAYMENT_SHORT[inv.paymentMethod]}</Badge>
-                    </td>
-                    <td className="num px-3 py-3 text-right text-xs text-muted">{npr(inv.subtotal - inv.discount)}</td>
-                    <td className="num px-3 py-3 text-right text-xs text-muted">{npr(inv.vat)}</td>
-                    <td className="num px-3 py-3 text-right text-xs font-semibold text-ink">{npr(inv.total)}</td>
-                    <td className="px-3 py-3">
-                      {inv.cbmsSynced ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ok"><CheckCircle2 className="size-3.5" /> Synced</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn"><AlertTriangle className="size-3.5" /> Pending</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setReceipt(inv)}
-                        aria-label={`View receipt ${inv.number}`}
-                        className="focus-ring inline-flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-brand"
-                      >
-                        <Eye className="size-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {shown.map((inv) => {
+                  const returned = returnedFor(inv.id).total
+                  const fullyReturned = returned >= inv.total - 0.01
+                  const split = Boolean(inv.tenders && inv.tenders.length > 1)
+                  return (
+                    <tr key={inv.id} className="transition hover:bg-surface-2/50">
+                      <td className="num px-4 py-3 text-xs font-semibold text-ink">
+                        {inv.number}
+                        {returned > 0 && <div className="mt-0.5 font-sans text-[9.5px] font-medium text-warn">Returned {npr(returned)}</div>}
+                      </td>
+                      <td className="num px-3 py-3 text-xs text-muted">{formatDate(inv.date, { day: 'numeric', month: 'short' })}</td>
+                      <td className="px-3 py-3 text-xs text-ink-soft">{inv.customerName ?? 'Walk-in'}</td>
+                      <td className="px-3 py-3">
+                        <Badge tone={split ? 'info' : inv.paymentMethod === 'credit' ? 'warn' : 'neutral'}>{split ? 'Split' : PAYMENT_SHORT[inv.paymentMethod]}</Badge>
+                      </td>
+                      <td className="num px-3 py-3 text-right text-xs text-muted">{npr(inv.subtotal - inv.discount)}</td>
+                      <td className="num px-3 py-3 text-right text-xs text-muted">{npr(inv.vat)}</td>
+                      <td className="num px-3 py-3 text-right text-xs font-semibold text-ink">{npr(inv.total)}</td>
+                      <td className="px-3 py-3">
+                        {inv.cbmsSynced ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ok"><CheckCircle2 className="size-3.5" /> Synced</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn"><AlertTriangle className="size-3.5" /> Pending</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openReturn(inv)}
+                            disabled={fullyReturned}
+                            title={fullyReturned ? 'Fully returned' : 'Return items or issue credit note'}
+                            aria-label={`Return or credit note for ${inv.number}`}
+                            className="focus-ring inline-flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-warn disabled:opacity-30"
+                          >
+                            <RotateCcw className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReceipt(inv)}
+                            aria-label={`View receipt ${inv.number}`}
+                            className="focus-ring inline-flex size-8 items-center justify-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-brand"
+                          >
+                            <Eye className="size-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -395,6 +494,109 @@ function InvoicesTab({ period }: { period: Period }) {
           )}
         </Card>
       )}
+
+      {creditNotes.length > 0 && (
+        <Card className="mt-4 overflow-hidden">
+          <div className="border-b border-line px-5 py-3.5">
+            <h3 className="font-display text-[1.15rem] font-medium text-ink">Credit notes &amp; returns</h3>
+            <p className="mt-0.5 text-[11px] text-muted">Reduce taxable sales, output VAT and restock returned items in the window shown.</p>
+          </div>
+          <div className="thin-scroll overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line bg-surface-2/50 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  <th className="px-4 py-2.5 font-semibold">Credit note</th>
+                  <th className="px-3 py-2.5 font-semibold">Invoice</th>
+                  <th className="px-3 py-2.5 font-semibold">Date</th>
+                  <th className="px-3 py-2.5 font-semibold">Customer</th>
+                  <th className="px-3 py-2.5 font-semibold">Reason</th>
+                  <th className="px-3 py-2.5 font-semibold">Restocked</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {creditNotes.map((cn) => (
+                  <tr key={cn.id}>
+                    <td className="num px-4 py-2.5 font-semibold text-ink">{cn.number}</td>
+                    <td className="num px-3 py-2.5 text-muted">{cn.invoiceNumber}</td>
+                    <td className="num px-3 py-2.5 text-muted">{formatDate(cn.date, { day: 'numeric', month: 'short' })}</td>
+                    <td className="px-3 py-2.5 text-ink-soft">{cn.customerName ?? 'Walk-in'}</td>
+                    <td className="px-3 py-2.5 text-muted">{cn.reason ?? 'Customer return'}</td>
+                    <td className="px-3 py-2.5"><Badge tone={cn.restock ? 'success' : 'neutral'}>{cn.restock ? 'Yes' : 'No'}</Badge></td>
+                    <td className="num px-4 py-2.5 text-right font-semibold text-ink">{npr(cn.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Modal
+        open={Boolean(returnInv)}
+        onClose={() => setReturnInv(null)}
+        title="Return items / credit note"
+        subtitle={returnInv ? `Against invoice ${returnInv.number} · ${returnInv.customerName ?? 'Walk-in'}` : ''}
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReturnInv(null)}>Cancel</Button>
+            <Button onClick={() => void submitReturn()} disabled={returnSaving || returnPreview.count === 0}>
+              {returnSaving ? 'Saving…' : `Record return ${npr(returnPreview.total)}`}
+            </Button>
+          </>
+        }
+      >
+        {returnInv && (
+          <div className="space-y-3.5">
+            {returnError && (
+              <div role="alert" className="rounded-[10px] border border-danger/25 bg-danger/[0.06] px-3.5 py-2.5 text-xs text-danger">{returnError}</div>
+            )}
+            <div className="overflow-hidden rounded-xl border border-line">
+              {returnInv.lines.map((line) => {
+                const already = returnedFor(returnInv.id).byItem.get(line.itemId) ?? 0
+                const max = Math.max(0, round2(line.qty - already))
+                return (
+                  <div key={line.itemId} className="grid grid-cols-[1fr_92px] items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-ink">{line.name}</div>
+                      <div className="num mt-0.5 text-[10px] text-muted">
+                        {npr(line.price)} each · sold {line.qty}{already > 0 ? ` · already returned ${already}` : ''}
+                      </div>
+                    </div>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={max}
+                      step="any"
+                      disabled={max <= 0}
+                      value={returnQty[line.itemId] ?? ''}
+                      onChange={(e) => setReturnQty((prev) => ({ ...prev, [line.itemId]: e.target.value }))}
+                      aria-label={`Return quantity for ${line.name}`}
+                      className="num h-8 text-right text-xs"
+                    />
+                  </div>
+                )
+              })}
+            </div>
+            <Field label="Reason (optional)">
+              <Input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} placeholder="e.g. Wrong item, damaged packaging" maxLength={160} />
+            </Field>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface-2/60 px-3 py-2.5">
+              <input type="checkbox" checked={returnRestock} onChange={(e) => setReturnRestock(e.target.checked)} className="mt-0.5 size-3.5 accent-[var(--brand)]" />
+              <span className="text-[11px] leading-relaxed text-muted">
+                <span className="font-medium text-ink-soft">Restock returned items.</span> Adds stock (and recipe ingredients) back and reverses their cost. Turn off for damaged or expired goods.
+              </span>
+            </label>
+            <div className="space-y-1 rounded-xl bg-surface-2 px-3.5 py-3 text-xs">
+              <div className="flex justify-between text-muted"><span>Taxable value</span><span className="num">{npr(returnPreview.subtotal)}</span></div>
+              <div className="flex justify-between text-muted"><span>VAT reversal</span><span className="num">− {npr(returnPreview.vat)}</span></div>
+              <div className="flex justify-between border-t border-line pt-1.5 font-semibold text-ink"><span>Credit note total</span><span className="num">{npr(returnPreview.total)}</span></div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       <ReceiptModal invoice={receipt} onClose={() => setReceipt(null)} />
     </div>
   )
@@ -415,7 +617,7 @@ function VatTab({ period }: { period: Period }) {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Taxable sales" value={npr(vat.taxableSales)} icon={<TrendingUp className="size-4" />} hint={`${vat.invoiceCount} invoices`} />
+        <StatCard label="Taxable sales" value={npr(vat.taxableSales)} icon={<TrendingUp className="size-4" />} hint={`${vat.invoiceCount} invoices${vat.returnCount ? ` · ${vat.returnCount} credit note${vat.returnCount === 1 ? '' : 's'}` : ''}`} />
         <StatCard label="Output VAT" value={npr(vat.outputVat)} icon={<ShieldCheck className="size-4" />} hint="13% on taxable sales" />
         <StatCard label="Input VAT" value={npr(vat.inputVat)} icon={<FileText className="size-4" />} hint={`${purchases.length} purchases`} />
         <StatCard label="Net VAT payable" value={npr(vat.netPayable)} icon={<Wallet className="size-4" />} hint={`VAT ${PERIOD_LABELS[period].toLowerCase()}`} tone="brand" />

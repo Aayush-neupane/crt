@@ -1,3 +1,4 @@
+import { round2 } from './calc'
 import { addDays, formatDate, toISODate } from './format'
 import type {
   Booking,
@@ -119,6 +120,16 @@ export function filterInvoices(invoices: Invoice[], opts: { from?: Date; to?: Da
 export function periodInvoices(state: WorkspaceState, period: Period, branch: BranchFilter = state.currentBranchId, now = new Date()) {
   const { from, to } = periodRange(period, now)
   return filterInvoices(state.invoices, { from, to, branch })
+}
+
+export function periodCreditNotes(state: WorkspaceState, period: Period, branch: BranchFilter = state.currentBranchId, now = new Date()) {
+  const { from, to } = periodRange(period, now)
+  return (state.creditNotes ?? []).filter((cn) => {
+    const t = new Date(cn.date).getTime()
+    if (t < from.getTime() || t > to.getTime()) return false
+    if (branch !== 'all' && cn.branchId !== branch) return false
+    return true
+  })
 }
 
 export function periodExpenses(state: WorkspaceState, period: Period, branch: BranchFilter = state.currentBranchId, now = new Date()) {
@@ -257,16 +268,19 @@ export function categoryMix(state: WorkspaceState, invoices: Invoice[]) {
 export function vatSummary(state: WorkspaceState, period: Period, branch: BranchFilter = state.currentBranchId, now = new Date()) {
   const invoices = periodInvoices(state, period, branch, now)
   const purchases = periodPurchases(state, period, branch, now)
-  const outputVat = invoices.reduce((s, i) => s + i.vat, 0)
+  const returns = periodCreditNotes(state, period, branch, now)
+  const outputVat = round2(invoices.reduce((s, i) => s + i.vat, 0) - returns.reduce((s, r) => s + r.vat, 0))
   const inputVat = purchases.reduce((s, p) => s + p.vat, 0)
-  const taxableSales = invoices.reduce((s, i) => s + (i.subtotal - i.discount), 0)
+  const taxableSales = round2(invoices.reduce((s, i) => s + (i.subtotal - i.discount), 0) - returns.reduce((s, r) => s + r.subtotal, 0))
   const taxablePurchases = purchases.reduce((s, p) => s + p.subtotal, 0)
   return {
     outputVat,
     inputVat,
-    netPayable: outputVat - inputVat,
+    netPayable: round2(outputVat - inputVat),
     taxableSales,
     taxablePurchases,
+    returnVat: round2(returns.reduce((s, r) => s + r.vat, 0)),
+    returnCount: returns.length,
     pendingCount: invoices.filter((i) => !i.cbmsSynced).length,
     syncedCount: invoices.filter((i) => i.cbmsSynced).length,
     invoiceCount: invoices.length,
@@ -276,17 +290,25 @@ export function vatSummary(state: WorkspaceState, period: Period, branch: Branch
 export function pnlSummary(state: WorkspaceState, period: Period, branch: BranchFilter = state.currentBranchId, now = new Date()) {
   const invoices = periodInvoices(state, period, branch, now)
   const expenses = periodExpenses(state, period, branch, now)
+  const returns = periodCreditNotes(state, period, branch, now)
   const s = summarizeInvoices(invoices)
+  const returnSales = round2(returns.reduce((x, r) => x + r.subtotal, 0))
+  const returnVat = round2(returns.reduce((x, r) => x + r.vat, 0))
+  const returnCogs = round2(returns.reduce((x, r) => x + (r.restock ? r.lines.reduce((y, l) => y + l.qty * l.cost, 0) : 0), 0))
+  const netSales = round2(s.netSales - returnSales)
+  const cogs = round2(s.cogs - returnCogs)
+  const grossProfit = round2(netSales - cogs)
   const expenseTotal = expenses.reduce((x, e) => x + e.amount, 0)
   const expenseByCategory = new Map<string, number>()
   for (const e of expenses) expenseByCategory.set(e.category, (expenseByCategory.get(e.category) ?? 0) + e.amount)
   return {
-    netSales: s.netSales,
-    cogs: s.cogs,
-    grossProfit: s.grossProfit,
+    netSales,
+    cogs,
+    grossProfit,
+    returns: returnSales,
     expenseTotal,
-    netProfit: s.grossProfit - expenseTotal,
-    vatCollected: s.vat,
+    netProfit: round2(grossProfit - expenseTotal),
+    vatCollected: round2(s.vat - returnVat),
     expenseByCategory: [...expenseByCategory.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount),
   }
 }

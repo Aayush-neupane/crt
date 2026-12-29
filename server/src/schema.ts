@@ -451,4 +451,43 @@ CREATE TABLE payslips (
 ALTER TABLE invoices ADD COLUMN tenders TEXT;
 `,
   },
+  {
+    version: 6,
+    name: 'sales_returns',
+    sql: `
+CREATE TABLE credit_notes (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  number TEXT NOT NULL,
+  invoice_id TEXT NOT NULL,
+  invoice_number TEXT NOT NULL,
+  date TEXT NOT NULL,
+  branch_id TEXT NOT NULL DEFAULT 'br-main',
+  customer_id TEXT,
+  customer_name TEXT,
+  reason TEXT,
+  subtotal REAL NOT NULL DEFAULT 0,
+  vat REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL DEFAULT 0,
+  restock INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, id)
+);
+CREATE UNIQUE INDEX idx_credit_notes_number ON credit_notes(org_id, number);
+CREATE INDEX idx_credit_notes_invoice ON credit_notes(org_id, invoice_id);
+
+CREATE TABLE credit_note_lines (
+  org_id TEXT NOT NULL,
+  credit_note_id TEXT NOT NULL,
+  line_no INTEGER NOT NULL,
+  item_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  qty REAL NOT NULL,
+  price REAL NOT NULL,
+  cost REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (org_id, credit_note_id, line_no),
+  FOREIGN KEY (org_id, credit_note_id) REFERENCES credit_notes(org_id, id) ON DELETE CASCADE
+);
+`,
+  },
 ]

@@ -201,6 +201,31 @@ export interface Invoice {
   note?: string
 }
 
+export interface CreditNoteLine {
+  itemId: string
+  name: string
+  qty: number
+  price: number
+  cost: number
+}
+
+export interface CreditNote {
+  id: string
+  number: string
+  invoiceId: string
+  invoiceNumber: string
+  date: string
+  branchId: string
+  customerId?: string
+  customerName?: string
+  reason?: string
+  lines: CreditNoteLine[]
+  subtotal: number
+  vat: number
+  total: number
+  restock: boolean
+}
+
 export interface PurchaseLine {
   refId: string
   name: string
@@ -238,7 +263,7 @@ export interface StockMovement {
   refId: string
   name: string
   kind: 'item' | 'inventory'
-  type: 'sale' | 'purchase' | 'adjustment' | 'waste'
+  type: 'sale' | 'purchase' | 'adjustment' | 'waste' | 'return'
   qty: number
   note?: string
 }
@@ -325,6 +350,7 @@ export interface WorkspaceState {
   leaveRequests: LeaveRequest[]
   payslips: Payslip[]
   invoices: Invoice[]
+  creditNotes: CreditNote[]
   purchases: Purchase[]
   expenses: Expense[]
   payments: CreditPayment[]

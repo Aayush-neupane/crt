@@ -772,6 +772,7 @@ export function buildSeed(
     leaveRequests: [],
     payslips: [],
     invoices,
+    creditNotes: [],
     purchases,
     expenses,
     payments,

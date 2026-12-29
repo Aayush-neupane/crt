@@ -5,6 +5,8 @@ import type {
   Payslip,
   Booking,
   Branch,
+  CreditNote,
+  CreditNoteLine,
   CreditPayment,
   Customer,
   Expense,
@@ -220,6 +222,29 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     note: opt(r.note),
   }))
 
+  const cnLines = new Map<string, CreditNoteLine[]>()
+  for (const r of all<Row>(db, 'SELECT * FROM credit_note_lines WHERE org_id = ? ORDER BY rowid, line_no', orgId)) {
+    const list = cnLines.get(r.credit_note_id) ?? []
+    list.push({ itemId: r.item_id, name: r.name, qty: Number(r.qty), price: Number(r.price), cost: Number(r.cost) })
+    cnLines.set(r.credit_note_id, list)
+  }
+  const creditNotes: CreditNote[] = all<Row>(db, 'SELECT * FROM credit_notes WHERE org_id = ? ORDER BY date DESC, rowid DESC', orgId).map((r) => ({
+    id: r.id,
+    number: r.number,
+    invoiceId: r.invoice_id,
+    invoiceNumber: r.invoice_number,
+    date: r.date,
+    branchId: r.branch_id,
+    customerId: opt(r.customer_id),
+    customerName: opt(r.customer_name),
+    reason: opt(r.reason),
+    lines: cnLines.get(r.id) ?? [],
+    subtotal: Number(r.subtotal),
+    vat: Number(r.vat),
+    total: Number(r.total),
+    restock: Boolean(r.restock),
+  }))
+
   const linesByPurchase = new Map<string, Purchase['lines']>()
   for (const r of all<Row>(db, 'SELECT * FROM purchase_lines WHERE org_id = ? ORDER BY rowid, line_no', orgId)) {
     const list = linesByPurchase.get(r.purchase_id) ?? []
@@ -336,6 +361,7 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     leaveRequests,
     payslips,
     invoices,
+    creditNotes,
     purchases,
     expenses,
     payments,

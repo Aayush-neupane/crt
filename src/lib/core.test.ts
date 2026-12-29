@@ -11,7 +11,7 @@ import {
 } from './operations'
 import { buildSeed } from './seed'
 import { annualIncomeTax, calcPayroll } from './payroll'
-import { lowStockRows, membershipCounts, stockRows } from './selectors'
+import { lowStockRows, membershipCounts, pnlSummary, stockRows, vatSummary } from './selectors'
 import { VERTICAL_LIST } from './verticals'
 import type { VerticalId } from './types'
 
@@ -280,5 +280,41 @@ describe('Nepal payroll estimate', () => {
     // Without SSF the first 5L is taxed at 1%
     expect(annualIncomeTax(600000, false)).toBe(15000)
     expect(annualIncomeTax(600000, true)).toBe(10000)
+  })
+})
+
+
+describe('returns in reports', () => {
+  it('subtracts credit notes from net sales, output VAT and P&L', () => {
+    const state = buildSeed('retail')
+    const before = pnlSummary(state, '30d', 'all')
+    const beforeVat = vatSummary(state, '30d', 'all')
+    const now = new Date().toISOString()
+    const withReturn = {
+      ...state,
+      creditNotes: [
+        {
+          id: 'cn-1',
+          number: 'CN-2083-0001',
+          invoiceId: state.invoices[0].id,
+          invoiceNumber: state.invoices[0].number,
+          date: now,
+          branchId: state.invoices[0].branchId,
+          lines: [{ itemId: state.invoices[0].lines[0].itemId, name: state.invoices[0].lines[0].name, qty: 1, price: 100, cost: 40 }],
+          subtotal: 100,
+          vat: 13,
+          total: 113,
+          restock: true,
+        },
+      ],
+    }
+    const after = pnlSummary(withReturn, '30d', 'all')
+    const afterVat = vatSummary(withReturn, '30d', 'all')
+    expect(after.netSales).toBeCloseTo(before.netSales - 100, 2)
+    expect(after.vatCollected).toBeCloseTo(before.vatCollected - 13, 2)
+    expect(after.cogs).toBeCloseTo(before.cogs - 40, 2)
+    expect(after.grossProfit).toBeCloseTo(before.grossProfit - 60, 2)
+    expect(afterVat.outputVat).toBeCloseTo(beforeVat.outputVat - 13, 2)
+    expect(afterVat.returnCount).toBe(1)
   })
 })

@@ -868,3 +868,90 @@ describe('API: split payments', () => {
     expect(overLimit.body.error.code).toBe('CREDIT_LIMIT')
   })
 })
+
+
+describe('API: sales returns and credit notes', () => {
+  it('reverses VAT and restocks recipe ingredients, then blocks over-returns', async () => {
+    const ctx = setup()
+    const client = ctx.client
+    const { snapshot } = await signupWithWorkspace(client, 'restaurant')
+    const momo = snapshot.items.find((i) => i.name === 'Chicken Momo' && i.recipe && i.recipe.length > 0)!
+    const recipe = momo.recipe![0]
+    const ingBefore = snapshot.inventory.find((i) => i.id === recipe.inventoryId)!.stock
+
+    const sale = await client.call('POST', '/sales', {
+      lines: [{ itemId: momo.id, qty: 2 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'cash',
+    })
+    expect(sale.status).toBe(201)
+    const invoice = sale.body.data.invoice
+    const ingAfterSale = (sale.body.data.snapshot as WorkspaceState).inventory.find((i) => i.id === recipe.inventoryId)!.stock
+    expect(ingAfterSale).toBeCloseTo(ingBefore - recipe.qty * 2, 3)
+
+    const part = await client.call('POST', `/invoices/${invoice.id}/returns`, {
+      lines: [{ itemId: momo.id, qty: 1 }],
+      restock: true,
+      reason: 'Cold momo',
+    })
+    expect(part.status).toBe(201)
+    expect(part.body.data.creditNote.number).toMatch(/^CN-2083-\d{4}$/)
+    const snap = part.body.data.snapshot as WorkspaceState
+    expect(snap.creditNotes).toHaveLength(1)
+    expect(snap.creditNotes[0].total).toBeCloseTo(invoice.total / 2, 1)
+    expect(snap.creditNotes[0].restock).toBe(true)
+    const ingAfterReturn = snap.inventory.find((i) => i.id === recipe.inventoryId)!.stock
+    expect(ingAfterReturn).toBeCloseTo(ingAfterSale + recipe.qty, 3)
+    expect(snap.movements.some((m) => m.type === 'return' && m.qty > 0)).toBe(true)
+
+    const tooMany = await client.call('POST', `/invoices/${invoice.id}/returns`, {
+      lines: [{ itemId: momo.id, qty: 2 }],
+      restock: true,
+    })
+    expect(tooMany.status).toBe(400)
+    expect(tooMany.body.error.code).toBe('RETURN_QTY')
+
+    const rest = await client.call('POST', `/invoices/${invoice.id}/returns`, {
+      lines: [{ itemId: momo.id, qty: 1 }],
+      restock: false,
+    })
+    expect(rest.status).toBe(201)
+    const totalReturned = (rest.body.data.snapshot as WorkspaceState).creditNotes.reduce((sum, cn) => sum + cn.total, 0)
+    expect(totalReturned).toBeCloseTo(invoice.total, 2)
+
+    const closed = await client.call('POST', `/invoices/${invoice.id}/returns`, {
+      lines: [{ itemId: momo.id, qty: 1 }],
+    })
+    expect(closed.status).toBe(400)
+  })
+
+  it('reduces khata balance and loyalty points when a credit sale is returned', async () => {
+    const ctx = setup()
+    const client = ctx.client
+    const { snapshot } = await signupWithWorkspace(client, 'retail')
+    const item = snapshot.items.find((i) => i.price > 0 && !i.trackStock) ?? snapshot.items[0]
+    const createdCustomer = await client.call('POST', '/customers', { name: 'Khata Tester', phone: '+977 9800000099', creditLimit: 100000 })
+    expect(createdCustomer.status).toBe(200)
+    const customer = (createdCustomer.body.data.snapshot as WorkspaceState).customers.find((c) => c.name === 'Khata Tester')!
+    const sale = await client.call('POST', '/sales', {
+      lines: [{ itemId: item.id, qty: 2 }],
+      discount: 0,
+      discountType: 'percent',
+      paymentMethod: 'credit',
+      customerId: customer.id,
+    })
+    expect(sale.status).toBe(201)
+    const afterSale = (sale.body.data.snapshot as WorkspaceState).customers.find((c) => c.id === customer.id)!
+    const invoice = sale.body.data.invoice
+
+    const ret = await client.call('POST', `/invoices/${invoice.id}/returns`, {
+      lines: [{ itemId: item.id, qty: 1 }],
+      restock: false,
+    })
+    expect(ret.status).toBe(201)
+    const afterReturn = (ret.body.data.snapshot as WorkspaceState).customers.find((c) => c.id === customer.id)!
+    expect(afterReturn.creditBalance).toBeCloseTo(afterSale.creditBalance - invoice.total / 2, 1)
+    expect(afterReturn.points).toBeLessThan(afterSale.points)
+  })
+})

@@ -112,6 +112,15 @@ export const saleSyncSchema = z.object({
   sales: z.array(saleSchema).max(100),
 })
 
+export const returnSchema = z.object({
+  lines: z
+    .array(z.object({ itemId: z.string().min(1), qty: z.number().positive().max(100000) }))
+    .min(1, 'Select at least one item to return.')
+    .max(100),
+  restock: z.boolean().default(true),
+  reason: z.string().trim().max(160).optional(),
+})
+
 export const kdsSchema = z.object({
   status: z.enum(['new', 'preparing', 'ready', 'served']),
 })

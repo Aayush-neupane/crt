@@ -163,6 +163,7 @@ interface StoreValue {
   createPaymentIntent: (amount: number, method: 'fonepay' | 'esewa' | 'khalti', branchId?: string) => Promise<PaymentIntent | null>
   simulatePaymentIntent: (id: string) => Promise<PaymentIntent | null>
   updateKds: (invoiceId: string, status: 'new' | 'preparing' | 'ready' | 'served') => Promise<boolean>
+  recordReturn: (invoiceId: string, input: { lines: { itemId: string; qty: number }[]; restock?: boolean; reason?: string }) => Promise<boolean>
   holdOrder: (input: Omit<HeldOrder, 'id' | 'createdAt'>) => Promise<boolean>
   dropHeldOrder: (id: string) => Promise<boolean>
   updateTable: (id: string, status: TableDef['status']) => Promise<boolean>
@@ -293,6 +294,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           : 'all'
       const next: WorkspaceState = {
         ...snapshot,
+        leaveRequests: snapshot.leaveRequests ?? [],
+        payslips: snapshot.payslips ?? [],
+        creditNotes: snapshot.creditNotes ?? [],
         currentBranchId,
         offline: opts.offline ?? (preserveLocal ? prev?.offline ?? false : false),
       }
@@ -796,6 +800,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [runApi],
   )
 
+  const recordReturn = useCallback(
+    async (invoiceId: string, input: { lines: { itemId: string; qty: number }[]; restock?: boolean; reason?: string }) => {
+      const res = await runApi(() => apiPost<SnapshotResponse & { creditNote: { number: string } }>(`/invoices/${invoiceId}/returns`, input))
+      if (res) toast(`Credit note ${res.creditNote.number} recorded.`, 'success')
+      return Boolean(res)
+    },
+    [runApi, toast],
+  )
+
   const holdOrder = useCallback(
     async (input: Omit<HeldOrder, 'id' | 'createdAt'>) => {
       const res = await runApi(() => apiPost<SnapshotResponse>('/held-orders', input), 'Order held.')
@@ -1048,6 +1061,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       createPaymentIntent,
       simulatePaymentIntent,
       updateKds,
+      recordReturn,
       holdOrder,
       dropHeldOrder,
       updateTable,
@@ -1077,7 +1091,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [
       authStatus, user, organization, role, isDemo, isAdmin, state, toasts, queue, toast, dismissToast, login, signup, demoLogin, acceptInvite, logout,
       createWorkspace, resetWorkspace, refreshWorkspace, setBranch, setOffline, toggleTheme, setLang, setSettings, sale,
-      createPaymentIntent, simulatePaymentIntent, updateKds, holdOrder, dropHeldOrder, updateTable, updateRoomStatus, addBooking,
+      createPaymentIntent, simulatePaymentIntent, updateKds, recordReturn, holdOrder, dropHeldOrder, updateTable, updateRoomStatus, addBooking,
       setBookingStatus, adjustStock, receivePurchase, paySupplier, addItem, updateItem, deleteItem, addCustomer,
       recordCreditPayment, sendReminder, renewMembership, addStaff, toggleAttendance, addLeave, setLeaveStatus, runPayroll, addExpense, syncCbmsNow, saveOrg, addBranch,
     ],

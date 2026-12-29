@@ -9,6 +9,7 @@ import {
 import {
   createPaymentIntent,
   deleteHeldOrder,
+  recordReturn,
   recordSale,
   saveHeldOrder,
   settlePaymentIntent,
@@ -22,6 +23,7 @@ import {
   heldOrderSchema,
   kdsSchema,
   paymentIntentSchema,
+  returnSchema,
   saleSchema,
   saleSyncSchema,
 } from '../validation'
@@ -56,6 +58,13 @@ export function salesRoutes({ db, config }: Deps) {
       }
     }
     return snapshotResponse(c, db, auth.orgId, { results })
+  })
+
+  app.post('/invoices/:id/returns', requireMember, requireRole(...PERMISSIONS.sales, ...PERMISSIONS.accounting), async (c) => {
+    const auth = orgAuth(c)
+    const body = await parseBody(c, returnSchema)
+    const creditNote = recordReturn(db, auth, c.req.param('id'), body)
+    return snapshotResponse(c, db, auth.orgId, { creditNote }, 201)
   })
 
   app.patch('/invoices/:id/kds', requireMember, requireRole(...PERMISSIONS.operations), async (c) => {
