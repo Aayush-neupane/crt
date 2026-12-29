@@ -10,6 +10,7 @@ import {
   LogOut,
   Plus,
   RotateCcw,
+  Send,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -86,6 +87,7 @@ export default function Settings() {
   const [memberError, setMemberError] = useState('')
   const [memberSaving, setMemberSaving] = useState(false)
   const [roleBusy, setRoleBusy] = useState<string | null>(null)
+  const [inviteBusy, setInviteBusy] = useState<string | null>(null)
 
   const [pwCurrent, setPwCurrent] = useState('')
   const [pwNew, setPwNew] = useState('')
@@ -246,6 +248,28 @@ export default function Settings() {
       else setMemberError(errorMessage(err))
     } finally {
       setMemberSaving(false)
+    }
+  }
+
+  const resendInvite = async (member: TeamMember) => {
+    setInviteBusy(member.id)
+    try {
+      const res = await apiPost<{ members: TeamMember[]; invite?: { devLink?: string; email: string; delivery: string } }>(`/team/${member.id}/invite`)
+      setMembers(res.members)
+      if (res.invite?.devLink) {
+        setMemberName(member.name)
+        setMemberRole(member.role)
+        setMemberError('')
+        setInviteLink(res.invite.devLink)
+        setAddOpen(true)
+        toast('Invite link ready.', 'success')
+      } else {
+        toast(`Invite email resent to ${member.email}.`, 'success')
+      }
+    } catch (err) {
+      toast(errorMessage(err), 'error')
+    } finally {
+      setInviteBusy(null)
     }
   }
 
@@ -441,14 +465,20 @@ export default function Settings() {
                       <div className="flex min-w-0 flex-1 items-center gap-3">
                         <Avatar name={m.name} className="size-9" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                          <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
                             <span className="truncate">{m.name}</span>
                             {isSelf && <Badge tone="info">You</Badge>}
+                            {m.invitePending && <Badge tone="warn">Invite pending</Badge>}
                           </div>
                           <div className="truncate text-[11px] text-muted">{m.email}</div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
+                        {m.invitePending && (
+                          <Button size="sm" variant="secondary" disabled={inviteBusy === m.id} onClick={() => void resendInvite(m)}>
+                            <Send className="size-3.5" /> {inviteBusy === m.id ? 'Sending…' : 'Resend'}
+                          </Button>
+                        )}
                         <Select
                           value={m.role}
                           aria-label={`Role for ${m.name}`}
@@ -735,7 +765,7 @@ export default function Settings() {
         {inviteLink ? (
           <div className="space-y-3.5">
             <div className="rounded-xl border border-ok/25 bg-ok/[0.06] px-3.5 py-3 text-xs leading-relaxed text-ink-soft">
-              <span className="font-medium text-ink">{memberName.trim()}</span> was added as {ROLE_LABELS[memberRole].toLowerCase()}. Share this invite link so they can set a password and sign in.
+              <span className="font-medium text-ink">{memberName.trim()}</span> is set as {ROLE_LABELS[memberRole].toLowerCase()}. Share this invite link so they can set a password and sign in.
             </div>
             <div className="rounded-xl border border-line bg-surface-2 p-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Invite link</div>

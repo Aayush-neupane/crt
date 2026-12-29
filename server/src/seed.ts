@@ -237,7 +237,7 @@ export function seedOrganization(
       db,
       'audit_logs',
       ['org_id', 'id', 'at', 'user_id', 'user_name', 'action', 'entity', 'meta'],
-      seeded.audit.map((a) => [orgId, a.id, a.at, null, a.user, a.action, a.entity, null]),
+      seeded.audit.map((a) => [orgId, `${orgId}-${a.id}`, a.at, null, a.user, a.action, a.entity, null]),
     )
   })
 

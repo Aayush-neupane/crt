@@ -35,6 +35,7 @@ export interface TeamMember {
   email: string
   role: Role
   joinedAt: string
+  invitePending?: boolean
 }
 
 export interface PaymentIntent {

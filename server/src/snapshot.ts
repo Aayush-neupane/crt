@@ -23,6 +23,7 @@ import type {
   Staff,
   StockMovement,
   Supplier,
+  SupplierPayment,
   TableDef,
   VerticalId,
   WorkspaceState,
@@ -135,6 +136,14 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     pan: opt(r.pan),
     category: opt(r.category),
     balance: Number(r.balance),
+  }))
+
+  const supplierPayments: SupplierPayment[] = all<Row>(db, 'SELECT * FROM supplier_payments WHERE org_id = ? ORDER BY date DESC, rowid DESC', orgId).map((r) => ({
+    id: r.id,
+    supplierId: r.supplier_id,
+    amount: Number(r.amount),
+    date: r.date,
+    method: r.method,
   }))
 
   const staff: Staff[] = all<Row>(db, 'SELECT * FROM staff WHERE org_id = ? ORDER BY rowid', orgId).map((r) => ({
@@ -356,6 +365,7 @@ export function buildSnapshot(db: Db, orgId: string): WorkspaceState {
     inventory,
     customers,
     suppliers,
+    supplierPayments,
     staff,
     attendance,
     leaveRequests,

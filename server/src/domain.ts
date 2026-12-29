@@ -362,8 +362,10 @@ export function recordReturn(db: Db, auth: OrgAuth, invoiceId: string, input: Re
     if (total > remainingTotal + 0.02) throw conflict('Return amount exceeds the remaining bill value.', 'RETURN_TOTAL')
     // When the last remaining quantity is returned, absorb rounding so totals reconcile exactly.
     const fullyReturned = invLines.every((l) => (returnedQty.get(l.item_id) ?? 0) + (requested.get(l.item_id) ?? 0) >= Number(l.qty) - 0.0005)
+    let vatOut = vat
     if (fullyReturned && Math.abs(total - remainingTotal) > 0.001) {
       total = remainingTotal
+      vatOut = Math.max(0, round2(total - subtotal))
     }
 
     const now = new Date()
@@ -389,7 +391,7 @@ export function recordReturn(db: Db, auth: OrgAuth, invoiceId: string, input: Re
       invoice.customer_name ?? null,
       optionalText(input.reason),
       subtotal,
-      vat,
+      vatOut,
       total,
       restock ? 1 : 0,
       nowDateTime,
@@ -695,6 +697,16 @@ export function paySupplier(db: Db, auth: OrgAuth, supplierId: string, input: { 
       Math.max(0, round2(Number(supplier.balance) - input.amount)),
       auth.orgId,
       supplierId,
+    )
+    run(
+      db,
+      'INSERT INTO supplier_payments (org_id, id, supplier_id, amount, date, method) VALUES (?, ?, ?, ?, ?, ?)',
+      auth.orgId,
+      newId('spay'),
+      supplierId,
+      round2(input.amount),
+      nowIso(),
+      input.method,
     )
     audit(db, auth, `Paid supplier ${supplier.name} NPR ${input.amount.toLocaleString('en-IN')}`, 'Supplier')
   })

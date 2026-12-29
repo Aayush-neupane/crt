@@ -227,6 +227,7 @@ export function createAuthToken(db: Db, userId: string, purpose: AuthTokenPurpos
   const createdAt = new Date().toISOString()
   const expiresAt = new Date(Date.now() + ttlMs).toISOString()
   run(db, 'DELETE FROM auth_tokens WHERE user_id = ? AND purpose = ? AND used_at IS NULL', userId, purpose)
+  run(db, 'DELETE FROM auth_tokens WHERE expires_at <= ? AND used_at IS NOT NULL', createdAt)
   run(
     db,
     'INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at, created_at, meta) VALUES (?, ?, ?, ?, ?, ?, ?)',

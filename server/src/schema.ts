@@ -490,4 +490,20 @@ CREATE TABLE credit_note_lines (
 );
 `,
   },
+  {
+    version: 7,
+    name: 'supplier_payments',
+    sql: `
+CREATE TABLE supplier_payments (
+  org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  supplier_id TEXT NOT NULL,
+  amount REAL NOT NULL,
+  date TEXT NOT NULL,
+  method TEXT NOT NULL,
+  PRIMARY KEY (org_id, id)
+);
+CREATE INDEX idx_supplier_payments_org ON supplier_payments(org_id, date);
+`,
+  },
 ]

@@ -821,6 +821,10 @@ function DayBookTab({ period }: { period: Period }) {
     const t = new Date(p.date).getTime()
     return t >= from.getTime() && t <= to.getTime()
   })
+  const supplierPayments = (state.supplierPayments ?? []).filter((p) => {
+    const t = new Date(p.date).getTime()
+    return t >= from.getTime() && t <= to.getTime()
+  })
   const methodLabel = (m: string) => (m === 'cash' ? 'Cash' : m === 'credit' ? 'Udhaaro' : m === 'fonepay' ? 'FonePay' : m === 'card' ? 'Card' : m === 'esewa' ? 'eSewa' : m === 'khalti' ? 'Khalti' : 'Bank')
 
   const rows: DayBookRow[] = []
@@ -841,6 +845,9 @@ function DayBookTab({ period }: { period: Period }) {
   for (const p of purchases) {
     if (p.paymentStatus !== 'paid') continue
     rows.push({ id: p.id, date: p.date, particulars: `Supplier bill ${p.number} · ${p.supplierName}`, method: 'Bank / wallet', debit: 0, credit: p.total })
+  }
+  for (const p of supplierPayments) {
+    rows.push({ id: p.id, date: p.date, particulars: `Supplier payment · ${state.suppliers.find((s) => s.id === p.supplierId)?.name ?? 'Supplier'}`, method: methodLabel(p.method), debit: 0, credit: p.amount })
   }
   for (const e of expenses) {
     rows.push({ id: e.id, date: e.date, particulars: `Expense · ${e.description}`, method: methodLabel(e.paymentMethod), debit: 0, credit: e.amount })
@@ -938,6 +945,13 @@ function LedgerTab({ period }: { period: Period }) {
   const purchases = periodPurchases(state, period, branch)
   const expenses = periodExpenses(state, period, branch)
   const returns = periodCreditNotes(state, period, branch)
+  const { from: periodFrom, to: periodTo } = periodRange(period)
+  const inPeriod = (date: string) => {
+    const t = new Date(date).getTime()
+    return t >= periodFrom.getTime() && t <= periodTo.getTime()
+  }
+  const khataPayments = (state.payments ?? []).filter((p) => inPeriod(p.date))
+  const supplierPayments = (state.supplierPayments ?? []).filter((p) => inPeriod(p.date))
 
   const entries = (() => {
     const list: JournalEntry[] = []
@@ -1013,6 +1027,30 @@ function LedgerTab({ period }: { period: Period }) {
         lines: [
           { account: `Expense · ${e.category}`, debit: e.amount, credit: 0 },
           { account: e.paymentMethod === 'cash' ? 'Cash in hand' : 'Bank & digital wallets', debit: 0, credit: e.amount },
+        ],
+      })
+    }
+    for (const p of khataPayments) {
+      const customerName = state.customers.find((c) => c.id === p.customerId)?.name ?? 'Customer'
+      list.push({
+        id: p.id,
+        date: p.date,
+        description: `Khata receipt · ${customerName}`,
+        lines: [
+          { account: p.method === 'cash' ? 'Cash in hand' : 'Bank & digital wallets', debit: p.amount, credit: 0 },
+          { account: 'Accounts receivable (Udhaaro)', debit: 0, credit: p.amount },
+        ],
+      })
+    }
+    for (const p of supplierPayments) {
+      const supplierName = state.suppliers.find((s) => s.id === p.supplierId)?.name ?? 'Supplier'
+      list.push({
+        id: p.id,
+        date: p.date,
+        description: `Supplier payment · ${supplierName}`,
+        lines: [
+          { account: 'Accounts payable (suppliers)', debit: p.amount, credit: 0 },
+          { account: p.method === 'cash' ? 'Cash in hand' : 'Bank & digital wallets', debit: 0, credit: p.amount },
         ],
       })
     }
@@ -1092,6 +1130,8 @@ function LedgerTab({ period }: { period: Period }) {
               ['Purchase', 'Purchases Dr + Input VAT Dr', 'Cash / Bank / Supplier payable Cr'],
               ['Expense', 'Expense category Dr', 'Cash / Bank Cr'],
               ['Credit note', 'Sales returns Dr + VAT payable Dr', 'Cash / Bank / Udhaaro Cr'],
+              ['Khata receipt', 'Cash / Bank Dr', 'Accounts receivable Cr'],
+              ['Supplier payment', 'Accounts payable Dr', 'Cash / Bank Cr'],
             ].map(([type, debit, credit]) => (
               <div key={type} className="rounded-xl border border-line bg-surface-2/50 p-3">
                 <div className="font-semibold text-ink">{type}</div>

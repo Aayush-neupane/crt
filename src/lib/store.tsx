@@ -297,6 +297,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         leaveRequests: snapshot.leaveRequests ?? [],
         payslips: snapshot.payslips ?? [],
         creditNotes: snapshot.creditNotes ?? [],
+        supplierPayments: snapshot.supplierPayments ?? [],
         currentBranchId,
         offline: opts.offline ?? (preserveLocal ? prev?.offline ?? false : false),
       }

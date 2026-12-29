@@ -407,6 +407,9 @@ describe('API: POS, stock, payments and sync', () => {
 
     const pay = await client.call('POST', `/suppliers/${supplier.id}/pay`, { amount: 100, method: 'cash' })
     expect(pay.status).toBe(200)
+    const paidSnap = pay.body.data.snapshot as WorkspaceState
+    expect(paidSnap.supplierPayments).toHaveLength(1)
+    expect(paidSnap.supplierPayments[0]).toMatchObject({ supplierId: supplier.id, amount: 100, method: 'cash' })
 
     const created = await client.call('POST', '/items', {
       name: 'Test Momo',
@@ -597,13 +600,15 @@ describe('API: platform admin console', () => {
     const afterSuspend = await owner.call('GET', '/workspace')
     expect(afterSuspend.status).toBe(401)
     const relogin = await owner.call('POST', '/auth/login', { email: 'owner@example.com', password: 'password123' })
-    expect(relogin.status).toBe(200)
+    expect(relogin.status).toBe(403)
+    expect(relogin.body.error.code).toBe('WORKSPACE_SUSPENDED')
     const blocked = await owner.call('GET', '/workspace')
-    expect(blocked.status).toBe(403)
-    expect(blocked.body.error.code).toBe('WORKSPACE_SUSPENDED')
+    expect(blocked.status).toBe(401)
 
     const reactivated = await admin.call('PATCH', `/admin/organizations/${orgId}`, { suspended: false })
     expect(reactivated.body.data.organization.suspendedAt).toBeNull()
+    const reloginAgain = await owner.call('POST', '/auth/login', { email: 'owner@example.com', password: 'password123' })
+    expect(reloginAgain.status).toBe(200)
     const reopened = await owner.call('GET', '/workspace')
     expect(reopened.status).toBe(200)
 
@@ -692,12 +697,23 @@ describe('API: password reset, invites and reminders', () => {
     const token = invite.body.data.invite.devToken as string
     expect(token).toBeTruthy()
     expect(invite.body.data.invite.email).toBe('sita@example.com')
+    expect(invite.body.data.members.find((m: Json) => m.email === 'sita@example.com').invitePending).toBe(true)
+
+    const sita = invite.body.data.members.find((m: Json) => m.email === 'sita@example.com')
+    const resend = await owner.call('POST', `/team/${sita.id}/invite`)
+    expect(resend.status).toBe(200)
+    const freshToken = resend.body.data.invite.devToken as string
+    expect(freshToken).toBeTruthy()
+    expect(freshToken).not.toBe(token)
+
+    const stale = await makeClient(ctx.app).call('POST', '/auth/accept-invite', { token, password: 'stalepassword1' })
+    expect(stale.status).toBe(400)
 
     const invitee = makeClient(ctx.app)
-    const check = await invitee.call('POST', '/auth/verify-reset', { token, purpose: 'invite' })
+    const check = await invitee.call('POST', '/auth/verify-reset', { token: freshToken, purpose: 'invite' })
     expect(check.body.data.valid).toBe(true)
 
-    const accept = await invitee.call('POST', '/auth/accept-invite', { token, password: 'sitaspassword1' })
+    const accept = await invitee.call('POST', '/auth/accept-invite', { token: freshToken, password: 'sitaspassword1' })
     expect(accept.status).toBe(200)
     expect(accept.body.data.role).toBe('cashier')
     expect(accept.body.data.organization.name).toBe('Test Workspace')
@@ -705,7 +721,10 @@ describe('API: password reset, invites and reminders', () => {
     const ws = await invitee.call('GET', '/workspace')
     expect(ws.status).toBe(200)
 
-    const reuse = await makeClient(ctx.app).call('POST', '/auth/accept-invite', { token, password: 'sitaspassword2' })
+    const teamAfter = await owner.call('GET', '/team')
+    expect(teamAfter.body.data.members.find((m: Json) => m.email === 'sita@example.com').invitePending).toBe(false)
+
+    const reuse = await makeClient(ctx.app).call('POST', '/auth/accept-invite', { token: freshToken, password: 'sitaspassword2' })
     expect(reuse.status).toBe(400)
   })
 

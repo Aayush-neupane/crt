@@ -319,7 +319,7 @@ export default function Inventory() {
                   <div className="min-w-0">
                     <div className="truncate font-medium text-ink">{m.name}</div>
                     <div className="truncate text-[10px] text-muted">
-                      {formatDateTime(m.date)} · {m.type}
+                      {formatDateTime(m.date)} · {{ sale: 'Sale', purchase: 'Purchase', adjustment: 'Adjustment', waste: 'Wastage', return: 'Return' }[m.type] ?? m.type}
                       {m.note ? ` · ${m.note}` : ''}
                     </div>
                   </div>

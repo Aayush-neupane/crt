@@ -106,6 +106,14 @@ export interface Supplier {
   balance: number
 }
 
+export interface SupplierPayment {
+  id: string
+  supplierId: string
+  amount: number
+  date: string
+  method: 'cash' | 'bank' | 'fonepay'
+}
+
 export interface Staff {
   id: string
   name: string
@@ -345,6 +353,7 @@ export interface WorkspaceState {
   inventory: InventoryItem[]
   customers: Customer[]
   suppliers: Supplier[]
+  supplierPayments: SupplierPayment[]
   staff: Staff[]
   attendance: Attendance[]
   leaveRequests: LeaveRequest[]
