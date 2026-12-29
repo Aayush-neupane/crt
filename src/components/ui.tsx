@@ -19,7 +19,7 @@ const buttonBase =
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand text-[#F8F7F2] shadow-[0_1px_2px_rgba(12,42,29,0.25)] hover:bg-brand-strong dark:text-[#06130c]',
+    'bg-brand text-[#F8F7F2] shadow-[0_1px_2px_rgba(16,26,60,0.25)] hover:bg-brand-strong dark:text-[#0a0c11]',
   secondary: 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
   ghost: 'text-ink-soft hover:bg-surface-2 hover:text-ink',
   lime: 'bg-lime text-lime-ink hover:brightness-95',
@@ -72,7 +72,7 @@ export function IconButton({
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-[14px] border border-line bg-surface shadow-[0_1px_2px_rgba(20,26,22,0.035)]', className)}
+      className={cn('rounded-[14px] border border-line bg-surface shadow-[0_1px_2px_rgba(16,18,22,0.04)]', className)}
       {...rest}
     >
       {children}
@@ -175,7 +175,7 @@ export function Toggle({
     >
       <span
         className={cn(
-          'inline-block size-4.5 rounded-full bg-white shadow-sm transition dark:bg-[#0d1711]',
+          'inline-block size-4.5 rounded-full bg-white shadow-sm transition dark:bg-[#0a0c11]',
           checked ? 'translate-x-[22px]' : 'translate-x-[4px]',
         )}
       />

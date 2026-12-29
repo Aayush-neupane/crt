@@ -21,12 +21,12 @@ import { useWorkspace } from '../lib/store'
 import type { PaymentMethod } from '../lib/types'
 
 const PAYMENT_COLORS: Record<PaymentMethod, string> = {
-  cash: '#143D2B',
-  fonepay: '#9BC15A',
-  esewa: '#2F7D5B',
-  khalti: '#7367B0',
-  card: '#4C8FA3',
-  credit: '#C07A38',
+  cash: '#1E3A8A',
+  fonepay: '#F4B942',
+  esewa: '#C8461F',
+  khalti: '#5B6C9E',
+  card: '#0F7A5A',
+  credit: '#9A5700',
 }
 
 const PERIOD_LABELS: Record<Period, string> = { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days' }

@@ -115,7 +115,7 @@ export default function Onboarding() {
                 className={cn(
                   'focus-ring group relative flex flex-col rounded-[14px] border p-5 text-left transition',
                   active
-                    ? 'border-brand/50 bg-surface shadow-[0_18px_38px_-32px_rgba(12,42,29,0.55)] ring-1 ring-brand/15'
+                    ? 'border-brand/50 bg-surface shadow-[0_18px_38px_-32px_rgba(30,58,138,0.45)] ring-1 ring-brand/15'
                     : 'border-line bg-surface/55 hover:border-line-strong hover:bg-surface',
                 )}
               >
@@ -135,7 +135,7 @@ export default function Onboarding() {
                   <span
                     className={cn(
                       'grid size-4 place-items-center rounded-full border transition',
-                      active ? 'border-brand bg-brand text-white dark:text-[#06130c]' : 'border-line-strong text-transparent',
+                      active ? 'border-brand bg-brand text-white dark:text-[#0a0c11]' : 'border-line-strong text-transparent',
                     )}
                   >
                     <Check className="size-2.5" />

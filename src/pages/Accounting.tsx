@@ -49,7 +49,7 @@ import {
 import { useWorkspace } from '../lib/store'
 import type { Expense, Invoice, PaymentMethod } from '../lib/types'
 
-type Tab = 'overview' | 'invoices' | 'vat' | 'expenses' | 'ledger'
+type Tab = 'overview' | 'invoices' | 'vat' | 'expenses' | 'daybook' | 'ledger'
 
 const PERIOD_LABELS: Record<Period, string> = { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days' }
 
@@ -96,6 +96,7 @@ export default function Accounting() {
     { value: 'invoices', label: 'Sales invoices' },
     { value: 'vat', label: 'VAT return' },
     { value: 'expenses', label: 'Expenses' },
+    { value: 'daybook', label: 'Day book' },
     { value: 'ledger', label: 'Ledger' },
   ]
 
@@ -130,6 +131,7 @@ export default function Accounting() {
       {tab === 'invoices' && <InvoicesTab period={period} />}
       {tab === 'vat' && <VatTab period={period} />}
       {tab === 'expenses' && <ExpensesTab period={period} onAdd={openExpense} />}
+      {tab === 'daybook' && <DayBookTab period={period} />}
       {tab === 'ledger' && <LedgerTab period={period} />}
 
       <Modal
@@ -795,6 +797,123 @@ function ExpensesTab({ period, onAdd }: { period: Period; onAdd: () => void }) {
   )
 }
 
+/* -------------------------------- Day book -------------------------------- */
+
+interface DayBookRow {
+  id: string
+  date: string
+  particulars: string
+  method: string
+  debit: number
+  credit: number
+}
+
+function DayBookTab({ period }: { period: Period }) {
+  const { state } = useWorkspace()
+  if (!state) return null
+  const branch = state.currentBranchId
+  const invoices = periodInvoices(state, period, branch)
+  const purchases = periodPurchases(state, period, branch)
+  const expenses = periodExpenses(state, period, branch)
+  const returns = periodCreditNotes(state, period, branch)
+  const { from, to } = periodRange(period)
+  const payments = state.payments.filter((p) => {
+    const t = new Date(p.date).getTime()
+    return t >= from.getTime() && t <= to.getTime()
+  })
+  const methodLabel = (m: string) => (m === 'cash' ? 'Cash' : m === 'credit' ? 'Udhaaro' : m === 'fonepay' ? 'FonePay' : m === 'card' ? 'Card' : m === 'esewa' ? 'eSewa' : m === 'khalti' ? 'Khalti' : 'Bank')
+
+  const rows: DayBookRow[] = []
+  for (const inv of invoices) {
+    const parts = inv.tenders && inv.tenders.length > 0 ? inv.tenders : [{ method: inv.paymentMethod, amount: inv.total }]
+    for (const part of parts) {
+      if (part.method === 'credit') continue
+      rows.push({ id: `${inv.id}-${part.method}`, date: inv.date, particulars: `Sale ${inv.number}${inv.customerName ? ` · ${inv.customerName}` : ''}${parts.length > 1 ? ' (split)' : ''}`, method: methodLabel(part.method), debit: part.amount, credit: 0 })
+    }
+  }
+  for (const cn of returns) {
+    const original = state.invoices.find((i) => i.id === cn.invoiceId)
+    rows.push({ id: cn.id, date: cn.date, particulars: `Refund credit note ${cn.number} · ${cn.invoiceNumber}`, method: methodLabel(original?.paymentMethod ?? 'cash'), debit: 0, credit: cn.total })
+  }
+  for (const p of payments) {
+    rows.push({ id: p.id, date: p.date, particulars: `Khata payment · ${state.customers.find((c) => c.id === p.customerId)?.name ?? 'Customer'}`, method: methodLabel(p.method), debit: p.amount, credit: 0 })
+  }
+  for (const p of purchases) {
+    if (p.paymentStatus !== 'paid') continue
+    rows.push({ id: p.id, date: p.date, particulars: `Supplier bill ${p.number} · ${p.supplierName}`, method: 'Bank / wallet', debit: 0, credit: p.total })
+  }
+  for (const e of expenses) {
+    rows.push({ id: e.id, date: e.date, particulars: `Expense · ${e.description}`, method: methodLabel(e.paymentMethod), debit: 0, credit: e.amount })
+  }
+  rows.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+
+  const totalDebit = round2(rows.reduce((s, r) => s + r.debit, 0))
+  const totalCredit = round2(rows.reduce((s, r) => s + r.credit, 0))
+  const withBalance: (DayBookRow & { balance: number })[] = []
+  let balance = 0
+  for (const row of rows) {
+    balance = round2(balance + row.debit - row.credit)
+    withBalance.push({ ...row, balance })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <StatCard label="Money in" value={npr(totalDebit)} icon={<TrendingUp className="size-4" />} hint={`Cash, wallet, bank & khata receipts · ${PERIOD_LABELS[period].toLowerCase()}`} />
+        <StatCard label="Money out" value={npr(totalCredit)} icon={<Wallet className="size-4" />} hint="Refunds, supplier bills & expenses" />
+        <StatCard label="Net movement" value={npr(round2(totalDebit - totalCredit))} icon={<FileText className="size-4" />} hint="Excludes unpaid udhaaro & credit purchases" tone="brand" />
+      </div>
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
+          <div>
+            <h2 className="font-display text-base font-semibold text-ink">Day book</h2>
+            <p className="mt-0.5 text-[11px] text-muted">Every cash, wallet and bank movement in {PERIOD_LABELS[period].toLowerCase()}, in date order.</p>
+          </div>
+          <Badge tone="neutral">{rows.length} entries</Badge>
+        </div>
+        {withBalance.length === 0 ? (
+          <EmptyState icon={<FileText className="size-4" />} title="No cash movements yet" description="Sales, khata receipts, expenses and supplier payments in this period will appear here." />
+        ) : (
+          <div className="thin-scroll overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-line bg-surface-2/50 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  <th className="px-4 py-2.5 font-semibold">Date</th>
+                  <th className="px-3 py-2.5 font-semibold">Particulars</th>
+                  <th className="px-3 py-2.5 font-semibold">Mode</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">In</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Out</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {withBalance.map((r) => (
+                  <tr key={r.id} className="transition hover:bg-surface-2/40">
+                    <td className="num px-4 py-2.5 text-muted">{formatDate(r.date, { day: 'numeric', month: 'short' })}</td>
+                    <td className="px-3 py-2.5 text-ink-soft">{r.particulars}</td>
+                    <td className="px-3 py-2.5"><Badge tone="neutral">{r.method}</Badge></td>
+                    <td className="num px-3 py-2.5 text-right font-medium text-ok">{r.debit ? npr(r.debit) : '—'}</td>
+                    <td className="num px-3 py-2.5 text-right font-medium text-danger">{r.credit ? npr(r.credit) : '—'}</td>
+                    <td className={cn('num px-4 py-2.5 text-right font-semibold', r.balance >= 0 ? 'text-ink' : 'text-danger')}>{npr(r.balance)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-line bg-surface-2/50 font-semibold text-ink">
+                  <td className="px-4 py-2.5" colSpan={3}>Totals</td>
+                  <td className="num px-3 py-2.5 text-right">{npr(totalDebit)}</td>
+                  <td className="num px-3 py-2.5 text-right">{npr(totalCredit)}</td>
+                  <td className="num px-4 py-2.5 text-right">{npr(round2(totalDebit - totalCredit))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
+
 /* --------------------------------- Ledger --------------------------------- */
 
 interface JournalLine {
@@ -818,24 +937,55 @@ function LedgerTab({ period }: { period: Period }) {
   const invoices = periodInvoices(state, period, branch)
   const purchases = periodPurchases(state, period, branch)
   const expenses = periodExpenses(state, period, branch)
+  const returns = periodCreditNotes(state, period, branch)
 
   const entries = (() => {
     const list: JournalEntry[] = []
     for (const inv of invoices) {
-      const debitAccount =
-        inv.paymentMethod === 'credit'
-          ? 'Accounts receivable (Udhaaro)'
-          : inv.paymentMethod === 'cash'
-            ? 'Cash in hand'
-            : 'Bank & digital wallets'
+      const debitLines: JournalLine[] = []
+      if (inv.tenders && inv.tenders.length > 0) {
+        const buckets = new Map<string, number>()
+        for (const t of inv.tenders) {
+          const account = t.method === 'credit' ? 'Accounts receivable (Udhaaro)' : t.method === 'cash' ? 'Cash in hand' : 'Bank & digital wallets'
+          buckets.set(account, (buckets.get(account) ?? 0) + t.amount)
+        }
+        for (const [account, amount] of buckets) debitLines.push({ account, debit: Math.round(amount * 100) / 100, credit: 0 })
+      } else {
+        const debitAccount =
+          inv.paymentMethod === 'credit'
+            ? 'Accounts receivable (Udhaaro)'
+            : inv.paymentMethod === 'cash'
+              ? 'Cash in hand'
+              : 'Bank & digital wallets'
+        debitLines.push({ account: debitAccount, debit: inv.total, credit: 0 })
+      }
       list.push({
         id: inv.id,
         date: inv.date,
         description: `Sale · ${inv.number}`,
         lines: [
-          { account: debitAccount, debit: inv.total, credit: 0 },
+          ...debitLines,
           { account: 'Sales revenue', debit: 0, credit: Math.round((inv.subtotal - inv.discount) * 100) / 100 },
           ...(inv.vat > 0 ? [{ account: 'VAT payable (output)', debit: 0, credit: inv.vat }] : []),
+        ],
+      })
+    }
+    for (const cn of returns) {
+      const original = state.invoices.find((i) => i.id === cn.invoiceId)
+      const refundAccount =
+        original?.paymentMethod === 'credit'
+          ? 'Accounts receivable (Udhaaro)'
+          : original?.paymentMethod === 'cash'
+            ? 'Cash in hand'
+            : 'Bank & digital wallets'
+      list.push({
+        id: cn.id,
+        date: cn.date,
+        description: `Credit note · ${cn.number} (${cn.invoiceNumber})`,
+        lines: [
+          { account: 'Sales returns', debit: cn.subtotal, credit: 0 },
+          ...(cn.vat > 0 ? [{ account: 'VAT payable (output)', debit: cn.vat, credit: 0 }] : []),
+          { account: refundAccount, debit: 0, credit: cn.total },
         ],
       })
     }
@@ -941,6 +1091,7 @@ function LedgerTab({ period }: { period: Period }) {
               ['Sale', 'Cash / Bank / Udhaaro Dr', 'Sales Cr + VAT payable Cr'],
               ['Purchase', 'Purchases Dr + Input VAT Dr', 'Cash / Bank / Supplier payable Cr'],
               ['Expense', 'Expense category Dr', 'Cash / Bank Cr'],
+              ['Credit note', 'Sales returns Dr + VAT payable Dr', 'Cash / Bank / Udhaaro Cr'],
             ].map(([type, debit, credit]) => (
               <div key={type} className="rounded-xl border border-line bg-surface-2/50 p-3">
                 <div className="font-semibold text-ink">{type}</div>

@@ -845,7 +845,7 @@ export function MembershipsBoard() {
               onClick={() => setFilter(f.id)}
               className={cn(
                 'focus-ring rounded-full border px-3 py-1.5 text-xs font-medium transition',
-                filter === f.id ? 'border-brand bg-brand text-white dark:text-[#06160d]' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
+                filter === f.id ? 'border-brand bg-brand text-white dark:text-[#0a0c11]' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
               )}
             >
               {f.label} <span className="num opacity-70">{f.count}</span>

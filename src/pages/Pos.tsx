@@ -373,7 +373,7 @@ export default function PosPage() {
                   onClick={() => setCategory(cat)}
                   className={cn(
                     'focus-ring shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition',
-                    category === cat ? 'border-brand bg-brand text-white dark:text-[#06160d]' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
+                    category === cat ? 'border-brand bg-brand text-white dark:text-[#0a0c11]' : 'border-line bg-surface text-ink-soft hover:border-line-strong',
                   )}
                 >
                   {cat}
@@ -424,7 +424,7 @@ export default function PosPage() {
                       <span
                         className={cn(
                           'grid size-7 shrink-0 place-items-center rounded-full transition',
-                          qty > 0 ? 'bg-lime text-lime-ink' : 'bg-brand-soft text-brand group-hover:bg-brand group-hover:text-white dark:group-hover:text-[#06160d]',
+                          qty > 0 ? 'bg-lime text-lime-ink' : 'bg-brand-soft text-brand group-hover:bg-brand group-hover:text-white dark:group-hover:text-[#0a0c11]',
                         )}
                       >
                         {qty > 0 ? <span className="num text-[11px] font-bold">{qty}</span> : <Plus className="size-3.5" />}
@@ -581,14 +581,14 @@ export default function PosPage() {
                       <button
                         type="button"
                         onClick={() => setDiscountType('percent')}
-                        className={cn('rounded-md px-2 py-1 transition', discountType === 'percent' ? 'bg-brand text-white dark:text-[#06160d]' : 'text-muted')}
+                        className={cn('rounded-md px-2 py-1 transition', discountType === 'percent' ? 'bg-brand text-white dark:text-[#0a0c11]' : 'text-muted')}
                       >
                         %
                       </button>
                       <button
                         type="button"
                         onClick={() => setDiscountType('amount')}
-                        className={cn('rounded-md px-2 py-1 transition', discountType === 'amount' ? 'bg-brand text-white dark:text-[#06160d]' : 'text-muted')}
+                        className={cn('rounded-md px-2 py-1 transition', discountType === 'amount' ? 'bg-brand text-white dark:text-[#0a0c11]' : 'text-muted')}
                       >
                         NPR
                       </button>
