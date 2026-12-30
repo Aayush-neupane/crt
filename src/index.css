@@ -28,28 +28,28 @@
 }
 
 .dark {
-  --paper: #0d0f14;
-  --surface: #14171f;
-  --surface-2: #1b1f2a;
-  --ink: #f3f0e7;
-  --ink-soft: #cdc9bf;
-  --muted: #96938b;
-  --line: #282c37;
-  --line-strong: #3a4050;
-  --brand: #9eb4f2;
-  --brand-strong: #bdcbfa;
-  --brand-soft: #1c2540;
-  --lime: #f1b53f;
+  --paper: #090b10;
+  --surface: #11141c;
+  --surface-2: #181c26;
+  --ink: #f5f2e9;
+  --ink-soft: #d0ccc2;
+  --muted: #97948d;
+  --line: #252a36;
+  --line-strong: #363d4d;
+  --brand: #a9baf4;
+  --brand-strong: #c5d2ff;
+  --brand-soft: #1a2440;
+  --lime: #f3b84a;
   --lime-ink: #21180a;
-  --danger: #f08478;
-  --warn: #e7b25e;
-  --ok: #66c79f;
-  --sidebar: #080a0f;
-  --sidebar-2: #10131c;
-  --sidebar-ink: #f3f0e7;
-  --sidebar-muted: #8f95a3;
-  --ring: #96acf0;
-  --rust: #e98361;
+  --danger: #f08678;
+  --warn: #edb862;
+  --ok: #6ccda3;
+  --sidebar: #06080c;
+  --sidebar-2: #0f131c;
+  --sidebar-ink: #f5f2e9;
+  --sidebar-muted: #8f95a4;
+  --ring: #9fb4f5;
+  --rust: #ea8765;
 }
 
 @theme inline {
@@ -97,6 +97,7 @@ body {
   background-image: radial-gradient(1100px 560px at 82% -8%, color-mix(in srgb, var(--lime) 12%, transparent), transparent 62%);
   background-attachment: fixed;
   color: var(--ink);
+  transition: background-color 320ms ease, color 320ms ease;
   font-family: "Geist Variable", "Noto Sans Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "ss01", "ss02";
   -webkit-font-smoothing: antialiased;
@@ -109,7 +110,11 @@ body {
 }
 
 html.dark body {
-  background-image: radial-gradient(1100px 560px at 82% -8%, color-mix(in srgb, var(--brand) 10%, transparent), transparent 62%);
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(1000px 520px at 86% -12%, rgba(243, 184, 74, 0.11), transparent 62%),
+    radial-gradient(900px 600px at 0% 108%, rgba(169, 186, 244, 0.1), transparent 62%);
+  background-attachment: fixed;
 }
 
 :focus-visible {
@@ -374,6 +379,133 @@ button {
   animation: modal-in 190ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
+/* ---------- Loading, transitions and animated data ---------- */
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: page-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 8%, transparent), transparent);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.bar-grow {
+  transform-origin: bottom;
+  animation: bar-grow 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hbar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.hbar-grow {
+  transform-origin: left;
+  animation: hbar-grow 780ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes spark-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.spark-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: spark-draw 1.2s cubic-bezier(0.3, 0.7, 0.2, 1) 120ms forwards;
+}
+
+@keyframes area-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.spark-area {
+  opacity: 0;
+  animation: area-in 700ms ease-out 420ms forwards;
+}
+
+@keyframes donut-in {
+  from {
+    opacity: 0;
+    transform: rotate(-18deg) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+  }
+}
+.donut-in {
+  transform-origin: 50% 50%;
+  animation: donut-in 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes splash-bar {
+  from {
+    transform: scaleY(0.32);
+    opacity: 0.45;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.splash-bar {
+  transform-origin: bottom;
+  animation: splash-bar 900ms ease-in-out infinite alternate;
+}
+.splash-glow {
+  background:
+    radial-gradient(520px 340px at 78% 12%, rgba(243, 184, 74, 0.16), transparent 64%),
+    radial-gradient(520px 360px at 16% 88%, rgba(169, 186, 244, 0.12), transparent 64%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -385,11 +517,28 @@ button {
   .ticker-pop,
   .draw-stroke,
   .toast-in,
-  .modal-in {
+  .modal-in,
+  .page-enter,
+  .bar-grow,
+  .hbar-grow,
+  .donut-in,
+  .spark-line,
+  .spark-area,
+  .splash-bar {
     animation: none !important;
   }
   .draw-stroke {
     stroke-dashoffset: 0;
+  }
+  .spark-line {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+  .spark-area {
+    opacity: 1;
+  }
+  .skeleton::after {
+    display: none;
   }
   .reveal {
     opacity: 1;
@@ -399,6 +548,14 @@ button {
   .card-lift {
     transition: none;
   }
+}
+
+.dark .app-card {
+  background: linear-gradient(180deg, #151923 0%, #11141c 100%);
+  border-color: #232936;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 24px 48px -36px rgba(0, 0, 0, 0.85);
 }
 
 .app-sidebar {

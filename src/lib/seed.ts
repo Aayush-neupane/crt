@@ -39,7 +39,7 @@ export function defaultSettings(): Settings {
   return {
     vatRate: 0.13,
     invoicePrefix: 'INV',
-    theme: 'light',
+    theme: 'dark',
     lang: 'en',
     lowStockAlerts: true,
     receiptFooter: 'Dhanyabad! Thank you for your business.',

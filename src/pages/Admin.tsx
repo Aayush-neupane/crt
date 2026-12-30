@@ -235,7 +235,7 @@ export default function Admin() {
         {loading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-[112px] animate-pulse rounded-2xl border border-line bg-surface" />
+              <div key={i} className="skeleton h-[112px] rounded-2xl border border-line" />
             ))}
           </div>
         ) : !summary ? (

@@ -22,7 +22,7 @@ Brand identity, logo files and palette live in [`docs/brand/brand-kit.png`](docs
 | **Tax** | 13% VAT, immutable invoice series, credit notes and returns, double-entry journal, trial balance, day book, VAT return, IRD CBMS sync (`demo` / `http` / `disabled`) |
 | **HR** | Attendance, leave requests and approvals, Nepal FY 2082/83 payroll estimate with SSF (11% employee, 20% employer) and progressive income-tax slabs, saved payslips |
 | **Platform admin** | `/admin` console for tenants, users, activity, demo cleanup, suspension and reactivation |
-| **Design** | Newsreader display, Geist UI, Geist Mono metadata; self-hosted fonts; prussian blue, brick red, marigold on warm paper; light/dark app themes |
+| **Design** | Newsreader display, Geist UI, Geist Mono metadata; self-hosted fonts; prussian blue, brick red, marigold on warm paper; premium dark workspace theme by default with light toggle; collapsible icon-only sidebar; animated counters and charts |
 
 ---
 
@@ -93,6 +93,8 @@ Interactive, animated editorial landing: a tap-to-add live bill demo with VAT, o
 - Onboarding creates a real workspace and seeds about 300 bills, 30 days of history, catalogue, staff, guests, suppliers, tables, appointments, rooms, memberships and batches.
 
 ### Workspace (`/app`)
+Shell: icon rail sidebar collapsed by default with expand toggle (remembered per browser), premium dark theme by default, smooth page transitions, count-up KPIs, animated bars, sparklines and donut charts, and skeleton loading states.
+
 | Area | Capabilities |
 |---|---|
 | **Dashboard** | Today's sales/bills/avg ticket/VAT, 14-day chart, payment mix, top sellers, low stock, vertical-specific operations widget, recent bills. |
@@ -176,7 +178,7 @@ GET  /api/v1/health
 
 ## Testing and verification
 
-- `npm test` - 48 tests: client/domain tests (VAT math, BS conversion, seed integrity across six verticals, stock/recipe deduction, credit limits, offline sync, purchases, khata, CBMS, payroll slabs, returns in reports) plus API integration tests (auth, duplicate email, password change and session revocation, tenant isolation, CSRF origin rejection, RBAC team management, sales idempotency, stock deduction, credit limits, FonePay intent and webhook signature, split tenders, sales returns and credit notes, batch sync, held orders, KDS, stock adjust, purchase/GRN, supplier pay, catalogue CRUD, expenses, CBMS, reports, settings/branches, bookings/stay room transitions, gym renewal, staff attendance, leave and payroll, password reset, invite acceptance, reminder outbox, platform admin moderation/suspension/demo cleanup, demo constraints).
+- `npm test` - 49 tests: client/domain tests (VAT math, BS conversion, seed integrity across six verticals, stock/recipe deduction, credit limits, offline sync, purchases, khata, CBMS, payroll slabs, returns in reports) plus API integration tests (auth, duplicate email, password change and session revocation, tenant isolation, CSRF origin rejection, RBAC team management, sales idempotency, stock deduction, credit limits, FonePay intent and webhook signature, split tenders, sales returns and credit notes, batch sync, held orders, KDS, stock adjust, purchase/GRN, supplier pay, catalogue CRUD, expenses, CBMS, reports, settings/branches, bookings/stay room transitions, gym renewal, staff attendance, leave and payroll, password reset, invite acceptance, reminder outbox, platform admin moderation/suspension/demo cleanup, demo constraints).
 - `npm run build` - strict TypeScript web + server and production bundles.
 - `npm run typecheck` - web + server TypeScript.
 - Browser-verified with Playwright against the running stack: landing interactions, signup to onboarding to workspace, POS single and split payments, receipts, sales returns/credit notes, leave request, payroll run and saved payslips, team invite link acceptance, forgot/reset password, platform admin console, demo junctions, mobile landing and app layouts.

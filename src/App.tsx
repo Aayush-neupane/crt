@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { ArrowLeft, Loader2, Lock } from 'lucide-react'
+import { ArrowLeft, Lock } from 'lucide-react'
 import AppLayout from './components/AppLayout'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { Logo } from './components/Logo'
+import { LogoMark } from './components/Logo'
 import { Button, ToastViewport } from './components/ui'
 import { can, ROLE_LABELS, type Area } from './lib/permissions'
 import { WorkspaceProvider, useWorkspace } from './lib/store'
@@ -27,11 +27,25 @@ import Signup from './pages/Signup'
 import Staff from './pages/Staff'
 
 function Splash() {
+  const bars = [16, 28, 20, 36, 24, 32]
   return (
-    <div className="grid min-h-screen place-items-center bg-paper">
-      <div className="flex flex-col items-center gap-5">
-        <Logo />
-        <Loader2 className="size-4 animate-spin text-muted" />
+    <div className="relative grid min-h-screen place-items-center overflow-hidden bg-[#07090e] text-[#f5f2e9]">
+      <div className="splash-glow pointer-events-none absolute inset-0" aria-hidden="true" />
+      <div className="relative flex flex-col items-center gap-6">
+        <div className="flex items-center gap-3">
+          <LogoMark tone="sidebar" className="size-10" />
+          <span className="font-display text-[1.75rem] font-medium tracking-[-0.025em] text-[#f5f2e9]">Khatalaya</span>
+        </div>
+        <div className="flex h-10 items-end gap-1.5" aria-hidden="true">
+          {bars.map((h, i) => (
+            <span
+              key={i}
+              className="splash-bar w-1.5 rounded-full bg-[#f3b84a]"
+              style={{ height: h, animationDelay: `${i * 110}ms` }}
+            />
+          ))}
+        </div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/40">Opening your ledger</div>
       </div>
     </div>
   )

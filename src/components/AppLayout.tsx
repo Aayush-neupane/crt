@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   Boxes,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   ExternalLink,
@@ -73,6 +74,22 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('khatalaya-sidebar-collapsed')
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('khatalaya-sidebar-collapsed', collapsed ? '1' : '0')
+    } catch {
+      // preference is best-effort
+    }
+  }, [collapsed])
 
   const lang = state.settings.lang
   const t = (key: string) => translate(lang, key)
@@ -138,65 +155,81 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
     navigate('/', { replace: true })
   }
 
-  const sidebarBody = (
-    <div className="app-sidebar-scroll flex h-full flex-col overflow-y-auto px-3 pb-3 pt-5">
-      <div className="flex items-center justify-between px-2">
+  const sidebarBody = (collapsedView: boolean) => (
+    <div className={cn('app-sidebar-scroll flex h-full flex-col overflow-y-auto pb-3 pt-5', collapsedView ? 'px-2' : 'px-3')}>
+      <div className={cn('flex items-center', collapsedView ? 'justify-center' : 'justify-between px-2')}>
         <Link to="/" className="focus-ring rounded-lg" aria-label="Khatalaya">
-          <Logo tone="sidebar" />
+          <Logo tone="sidebar" markOnly={collapsedView} />
         </Link>
-        <button
-          type="button"
-          aria-label="Close navigation"
-          onClick={() => setMobileOpen(false)}
-          className="grid size-8 place-items-center rounded-lg text-sidebar-muted hover:bg-white/10 hover:text-white lg:hidden"
-        >
-          <X className="size-4" />
-        </button>
+        {!collapsedView && (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileOpen(false)}
+            className="grid size-8 place-items-center rounded-lg text-sidebar-muted hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
 
       <button
         type="button"
         onClick={() => navigate(isDemo ? '/start' : '/app/settings')}
-        className="focus-ring group mt-6 flex w-full items-center gap-2.5 rounded-[10px] border border-white/[0.08] bg-white/[0.035] p-2.5 text-left transition hover:border-white/15 hover:bg-white/[0.06]"
-        title={isDemo ? 'Switch template' : 'Workspace settings'}
+        className={cn(
+          'focus-ring group mt-6 flex w-full items-center rounded-[10px] border border-white/[0.08] bg-white/[0.035] transition hover:border-white/15 hover:bg-white/[0.06]',
+          collapsedView ? 'justify-center p-2' : 'gap-2.5 p-2.5 text-left',
+        )}
+        title={`${state.org.name} · ${vertical.shortName}${isDemo ? ' · demo' : ''} — ${isDemo ? 'Switch template' : 'Workspace settings'}`}
       >
         <span className="grid size-9 shrink-0 place-items-center rounded-[9px] text-white" style={{ background: vertical.tint }}>
           <vertical.icon className="size-4" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-ink">{state.org.name}</span>
-          <span className="mt-0.5 block truncate font-mono text-[9px] uppercase tracking-[0.05em] text-sidebar-muted">
-            {vertical.shortName}
-            {isDemo ? ' · demo' : ''}
-          </span>
-        </span>
-        {isDemo ? (
-          <ArrowLeftRight className="size-3.5 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
-        ) : (
-          <ChevronRight className="size-4 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+        {!collapsedView && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-ink">{state.org.name}</span>
+              <span className="mt-0.5 block truncate font-mono text-[9px] uppercase tracking-[0.05em] text-sidebar-muted">
+                {vertical.shortName}
+                {isDemo ? ' · demo' : ''}
+              </span>
+            </span>
+            {isDemo ? (
+              <ArrowLeftRight className="size-3.5 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+            ) : (
+              <ChevronRight className="size-4 shrink-0 text-sidebar-muted transition group-hover:text-lime" />
+            )}
+          </>
         )}
       </button>
 
-      <nav className="mt-6 flex flex-1 flex-col gap-5" aria-label="Workspace">
-        {groups.map((group) => (
+      <nav className={cn('mt-6 flex flex-1 flex-col', collapsedView ? 'gap-3' : 'gap-5')} aria-label="Workspace">
+        {groups.map((group, gi) => (
           <div key={group.label}>
-            <div className="mb-1.5 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.16em] text-sidebar-muted/70">{group.label}</div>
+            {collapsedView ? (
+              gi > 0 ? <div className="mx-auto mb-1.5 h-px w-6 bg-white/10" aria-hidden="true" /> : null
+            ) : (
+              <div className="mb-1.5 px-3 font-mono text-[9px] font-medium uppercase tracking-[0.16em] text-sidebar-muted/70">{group.label}</div>
+            )}
             <div className="space-y-0.5">
               {group.items.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  title={collapsedView ? item.label : undefined}
+                  aria-label={item.label}
                   className={({ isActive }) =>
                     cn(
-                      'focus-ring relative flex items-center gap-2.5 rounded-[9px] px-3 py-2 text-[13px] font-medium transition',
+                      'focus-ring relative flex items-center rounded-[9px] text-[13px] font-medium transition',
+                      collapsedView ? 'justify-center px-0 py-2.5' : 'gap-2.5 px-3 py-2',
                       isActive
                         ? 'bg-white/[0.075] text-sidebar-ink before:absolute before:left-0 before:top-1/2 before:h-4 before:w-[2px] before:-translate-y-1/2 before:rounded-full before:bg-lime [&_svg]:text-lime'
                         : 'text-sidebar-muted hover:bg-white/[0.04] hover:text-sidebar-ink',
                     )
                   }
                 >
-                  <item.icon className="size-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <item.icon className={cn('shrink-0', collapsedView ? 'size-[18px]' : 'size-4')} />
+                  {!collapsedView && <span className="truncate">{item.label}</span>}
                 </NavLink>
               ))}
             </div>
@@ -204,45 +237,80 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
         ))}
       </nav>
 
-      <div className="mt-4 space-y-2.5 border-t border-white/[0.08] pt-3.5">
-        <div className="flex items-center justify-between rounded-[10px] bg-white/[0.035] px-3 py-2 text-[11px]">
-          <span className="flex items-center gap-2 text-sidebar-muted">
-            {state.offline ? <WifiOff className="size-3.5 text-warn" /> : <Wifi className="size-3.5 text-lime" />}
-            {state.offline ? t('app.offline') : t('app.online')}
-          </span>
-          <span
-            className={cn(
-              'num rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-medium',
-              pendingCount > 0 ? 'bg-warn/20 text-warn' : 'bg-white/[0.06] text-sidebar-muted',
-            )}
+      <div className={cn('mt-4 border-t border-white/[0.08] pt-3.5', collapsedView ? 'flex flex-col items-center gap-2' : 'space-y-2.5')}>
+        {collapsedView ? (
+          <div
+            title={`${state.offline ? t('app.offline') : t('app.online')} · ${pendingCount > 0 ? `${pendingCount} queued` : 'synced'}`}
+            className="relative grid size-9 place-items-center rounded-[10px] bg-white/[0.035] text-sidebar-muted"
           >
-            {pendingCount > 0 ? `${pendingCount} queued` : 'synced'}
-          </span>
-        </div>
+            {state.offline ? <WifiOff className="size-3.5 text-warn" /> : <Wifi className="size-3.5 text-lime" />}
+            {pendingCount > 0 && (
+              <span className="num absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-warn px-1 font-mono text-[8.5px] font-semibold leading-4 text-black">{pendingCount}</span>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-[10px] bg-white/[0.035] px-3 py-2 text-[11px]">
+            <span className="flex items-center gap-2 text-sidebar-muted">
+              {state.offline ? <WifiOff className="size-3.5 text-warn" /> : <Wifi className="size-3.5 text-lime" />}
+              {state.offline ? t('app.offline') : t('app.online')}
+            </span>
+            <span
+              className={cn(
+                'num rounded-full px-1.5 py-0.5 font-mono text-[9.5px] font-medium',
+                pendingCount > 0 ? 'bg-warn/20 text-warn' : 'bg-white/[0.06] text-sidebar-muted',
+              )}
+            >
+              {pendingCount > 0 ? `${pendingCount} queued` : 'synced'}
+            </span>
+          </div>
+        )}
         <Link
           to="/"
-          className="focus-ring flex items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] text-sidebar-muted transition hover:text-sidebar-ink"
+          title={collapsedView ? t('app.back') : undefined}
+          aria-label={collapsedView ? t('app.back') : undefined}
+          className={cn(
+            'focus-ring flex items-center rounded-lg text-[11px] text-sidebar-muted transition hover:text-sidebar-ink',
+            collapsedView ? 'justify-center px-0 py-2' : 'gap-2 px-3 py-1.5',
+          )}
         >
-          <ExternalLink className="size-3.5" /> {t('app.back')}
+          <ExternalLink className="size-3.5 shrink-0" />
+          {!collapsedView && t('app.back')}
         </Link>
-        <div className="flex items-center gap-2.5 px-1 pt-1">
-          <Avatar name={user?.name ?? owner?.name ?? 'Owner'} className="bg-white/10 text-lime ring-white/10" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-medium text-sidebar-ink">{user?.name ?? owner?.name ?? 'Owner'}</div>
-            <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.06em] text-sidebar-muted">
-              {role ? ROLE_LABELS[role] : owner?.role ?? t('app.owner')}
-            </div>
+        {collapsedView ? (
+          <div className="flex flex-col items-center gap-2 pt-1">
+            <span title={`${user?.name ?? owner?.name ?? 'Owner'} · ${role ? ROLE_LABELS[role] : owner?.role ?? t('app.owner')}`}>
+              <Avatar name={user?.name ?? owner?.name ?? 'Owner'} className="bg-white/10 text-lime ring-white/10" />
+            </span>
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="focus-ring grid size-8 place-items-center rounded-lg text-sidebar-muted transition hover:bg-white/10 hover:text-sidebar-ink"
+            >
+              <LogOut className="size-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={signOut}
-            aria-label="Sign out"
-            title="Sign out"
-            className="focus-ring grid size-8 place-items-center rounded-lg text-sidebar-muted transition hover:bg-white/10 hover:text-sidebar-ink"
-          >
-            <LogOut className="size-3.5" />
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2.5 px-1 pt-1">
+            <Avatar name={user?.name ?? owner?.name ?? 'Owner'} className="bg-white/10 text-lime ring-white/10" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-medium text-sidebar-ink">{user?.name ?? owner?.name ?? 'Owner'}</div>
+              <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.06em] text-sidebar-muted">
+                {role ? ROLE_LABELS[role] : owner?.role ?? t('app.owner')}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="focus-ring grid size-8 place-items-center rounded-lg text-sidebar-muted transition hover:bg-white/10 hover:text-sidebar-ink"
+            >
+              <LogOut className="size-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -252,16 +320,33 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
 
   return (
     <div className={cn('min-h-screen bg-paper text-ink', lang === 'ne' && 'font-np')}>
-      <aside className="app-sidebar fixed inset-y-0 left-0 z-40 hidden w-[244px] lg:block">{sidebarBody}</aside>
+      <aside
+        className={cn(
+          'app-sidebar fixed inset-y-0 left-0 z-40 hidden transition-[width] duration-300 ease-out lg:block',
+          collapsed ? 'w-[76px]' : 'w-[244px]',
+        )}
+      >
+        {sidebarBody(collapsed)}
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="focus-ring absolute -right-3 top-6 z-50 hidden size-6 place-items-center rounded-full border border-line bg-surface text-ink-soft shadow-[0_4px_14px_-4px_rgba(0,0,0,0.35)] transition hover:border-line-strong hover:text-ink lg:grid"
+        >
+          {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronLeft className="size-3.5" />}
+        </button>
+      </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-[60] lg:hidden">
           <div className="absolute inset-0 bg-[#0b0d12]/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="app-sidebar absolute inset-y-0 left-0 w-[268px] max-w-[86vw] shadow-2xl">{sidebarBody}</aside>
+          <aside className="app-sidebar absolute inset-y-0 left-0 w-[268px] max-w-[86vw] shadow-2xl">{sidebarBody(false)}</aside>
         </div>
       )}
 
-      <div className="flex min-h-screen flex-col lg:pl-[244px]">
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-300 ease-out', collapsed ? 'lg:pl-[76px]' : 'lg:pl-[244px]')}>
         <header className="sticky top-0 z-30 border-b border-line bg-paper/85 backdrop-blur-xl">
           <div className="flex h-[60px] items-center gap-2 px-3 sm:gap-3 sm:px-5 lg:px-7">
             <IconButton label="Open navigation" className="lg:hidden" onClick={() => setMobileOpen(true)}>
@@ -356,7 +441,7 @@ function Shell({ state, vertical }: { state: WorkspaceState; vertical: VerticalC
         </header>
 
         <main className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-5 lg:px-8 lg:py-8">
+          <div key={location.pathname} className="page-enter mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-5 lg:px-8 lg:py-8">
             <Outlet />
           </div>
         </main>

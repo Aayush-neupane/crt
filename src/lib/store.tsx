@@ -196,6 +196,11 @@ interface StoreValue {
   addBranch: (input: { name: string; address?: string; phone?: string }) => Promise<boolean>
 }
 
+function syncThemeClass(theme?: string) {
+  if (typeof document === 'undefined') return
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+}
+
 const StoreContext = createContext<StoreValue | null>(null)
 
 function readCache(): CachedSession | null {
@@ -302,6 +307,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         offline: opts.offline ?? (preserveLocal ? prev?.offline ?? false : false),
       }
       stateRef.current = next
+      syncThemeClass(next.settings.theme)
       setState(next)
     },
     [],
@@ -309,6 +315,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const commitLocal = useCallback((next: WorkspaceState) => {
     stateRef.current = next
+    syncThemeClass(next.settings.theme)
     setState(next)
   }, [])
 
@@ -340,6 +347,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const clearLocalSession = useCallback(() => {
     stateRef.current = null
+    syncThemeClass()
     setState(null)
     setQueueBoth([])
     setSession({ user: null, organization: null, role: null, isDemo: false })

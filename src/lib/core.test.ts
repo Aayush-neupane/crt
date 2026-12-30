@@ -9,7 +9,7 @@ import {
   syncCbms,
   syncOffline,
 } from './operations'
-import { buildSeed } from './seed'
+import { buildSeed, defaultSettings } from './seed'
 import { annualIncomeTax, calcPayroll } from './payroll'
 import { lowStockRows, membershipCounts, pnlSummary, stockRows, vatSummary } from './selectors'
 import { VERTICAL_LIST } from './verticals'
@@ -316,5 +316,13 @@ describe('returns in reports', () => {
     expect(after.grossProfit).toBeCloseTo(before.grossProfit - 60, 2)
     expect(afterVat.outputVat).toBeCloseTo(beforeVat.outputVat - 13, 2)
     expect(afterVat.returnCount).toBe(1)
+  })
+})
+
+
+describe('workspace defaults', () => {
+  it('starts new workspaces in premium dark mode', () => {
+    expect(defaultSettings().theme).toBe('dark')
+    expect(buildSeed('restaurant').settings.theme).toBe('dark')
   })
 })

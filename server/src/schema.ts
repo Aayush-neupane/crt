@@ -506,4 +506,11 @@ CREATE TABLE supplier_payments (
 CREATE INDEX idx_supplier_payments_org ON supplier_payments(org_id, date);
 `,
   },
+  {
+    version: 8,
+    name: 'default_dark_theme',
+    sql: `
+UPDATE settings SET theme = 'dark';
+`,
+  },
 ]

@@ -1,3 +1,4 @@
+import { AnimatedNumber } from './motion'
 import { cn } from '../lib/format'
 
 export function Sparkline({
@@ -29,8 +30,8 @@ export function Sparkline({
   const area = `${line} L${width - pad} ${height - pad} L${pad} ${height - pad} Z`
   return (
     <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} preserveAspectRatio="none" className={className} aria-hidden="true">
-      <path d={area} fill={fill} />
-      <path d={line} fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={area} fill={fill} className="spark-area" />
+      <path d={line} fill="none" stroke={stroke} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength={1} className="spark-line" />
     </svg>
   )
 }
@@ -66,10 +67,10 @@ export function BarChart({
             <div key={`${d.label}-${i}`} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-1">
               <div
                 className={cn(
-                  'w-full max-w-9 rounded-t-md transition-all duration-300 group-hover:opacity-80',
+                  'bar-grow w-full max-w-9 rounded-t-md transition-all duration-300 group-hover:opacity-80',
                   isLast && highlightLast ? 'bg-lime' : 'bg-brand/75 dark:bg-brand/60',
                 )}
-                style={{ height: `${Math.max(d.value > 0 ? 4 : 1.5, pct)}%` }}
+                style={{ height: `${Math.max(d.value > 0 ? 4 : 1.5, pct)}%`, animationDelay: `${Math.min(i, 16) * 32}ms` }}
                 title={`${d.label}: ${formatValue ? formatValue(d.value) : d.value}`}
               />
             </div>
@@ -106,7 +107,7 @@ export function Donut({
   let offset = 0
   return (
     <div className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="donut-in -rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={thickness} />
         {total > 0 &&
           segments.map((s) => {
@@ -132,7 +133,11 @@ export function Donut({
       </svg>
       {(centerTop || centerBottom) && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          {centerTop && <span className="num font-display text-lg font-semibold leading-tight text-ink">{centerTop}</span>}
+          {centerTop && (
+            <span className="num font-display text-lg font-semibold leading-tight text-ink">
+              <AnimatedNumber value={centerTop} />
+            </span>
+          )}
           {centerBottom && <span className="text-[10px] text-muted">{centerBottom}</span>}
         </div>
       )}
@@ -150,7 +155,7 @@ export function HBarList({
   const max = Math.max(...items.map((i) => i.value), 1)
   return (
     <div className={cn('space-y-3', className)}>
-      {items.map((item) => (
+      {items.map((item, i) => (
         <div key={item.label}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
             <span className="truncate font-medium text-ink">{item.label}</span>
@@ -158,8 +163,8 @@ export function HBarList({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
             <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.max(2, (item.value / max) * 100)}%`, background: item.color ?? 'var(--brand)' }}
+              className="hbar-grow h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.max(2, (item.value / max) * 100)}%`, background: item.color ?? 'var(--brand)', animationDelay: `${Math.min(i, 8) * 55}ms` }}
             />
           </div>
         </div>

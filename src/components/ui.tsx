@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 import { cn } from '../lib/format'
 import { useWorkspace } from '../lib/store'
+import { AnimatedNumber } from './motion'
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'lime' | 'danger' | 'outline'
 type ButtonSize = 'sm' | 'md' | 'lg'
@@ -73,7 +74,7 @@ export function Card({ className, children, ...rest }: React.HTMLAttributes<HTML
   return (
     <div
       className={cn(
-        'rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(23,24,28,0.035),0_18px_40px_-32px_rgba(23,24,28,0.22)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.24)]',
+        'app-card rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(23,24,28,0.035),0_18px_40px_-32px_rgba(23,24,28,0.22)]',
         className,
       )}
       {...rest}
@@ -230,7 +231,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          'modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_30px_80px_-24px_rgba(13,15,20,0.6)]',
+          'app-card modal-in flex max-h-[90vh] w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_30px_80px_-24px_rgba(13,15,20,0.6)]',
           widths[size],
         )}
       >
@@ -408,7 +409,7 @@ export function StatCard({
           tone === 'dark' && 'text-sidebar-ink',
         )}
       >
-        {value}
+        <AnimatedNumber value={value} />
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {delta && (
